@@ -16,6 +16,7 @@ import com.loop.loop_backend.User.domain.AuthProvider;
 import com.loop.loop_backend.User.domain.Status;
 import com.loop.loop_backend.User.domain.User;
 import com.loop.loop_backend.User.repository.UserRepository;
+import com.loop.loop_backend.User.service.UserService;
 import com.loop.loop_backend.common.exception.BusinessException;
 import com.loop.loop_backend.common.exception.ErrorCode;
 import org.junit.jupiter.api.DisplayName;
@@ -47,6 +48,7 @@ import static org.mockito.Mockito.*;
 class AdminControllerTest {
 
     @Mock UserRepository userRepository;
+    @Mock UserService userService;
     @Mock ReportRepository reportRepository;
     @Mock SanctionRecordRepository sanctionRecordRepository;
     @Mock AdminAccessLogService accessLog;
@@ -118,6 +120,33 @@ class AdminControllerTest {
                 .isEqualTo(ErrorCode.USER_NOT_FOUND);
 
         verifyNoInteractions(sanctionRecordRepository);
+    }
+
+    // ── terminate (계정 해지) ───────────────────────────────────────────
+
+    @Test
+    @DisplayName("계정 해지는 탈퇴와 같은 처리(withdrawUser)를 거치고 접근 로그를 남긴다")
+    void terminate_CallsWithdrawUserAndLogsAccess() {
+        User user = testUser(USER_ID);
+        when(userRepository.findById(USER_ID)).thenReturn(Optional.of(user));
+
+        adminController.terminate(ADMIN_ID, null, USER_ID);
+
+        verify(userService).withdrawUser(USER_ID);
+        verify(accessLog).log(ADMIN_ID, null, "TERMINATE_USER", "USER", USER_ID, "계정 해지");
+    }
+
+    @Test
+    @DisplayName("존재하지 않는 회원을 해지하면 withdrawUser의 USER_NOT_FOUND 예외가 그대로 나가고 접근 로그는 남지 않는다")
+    void terminate_WhenUserNotFound_ThrowsAndDoesNotLog() {
+        doThrow(new BusinessException(ErrorCode.USER_NOT_FOUND)).when(userService).withdrawUser(USER_ID);
+
+        assertThatThrownBy(() -> adminController.terminate(ADMIN_ID, null, USER_ID))
+                .isInstanceOf(BusinessException.class)
+                .extracting(e -> ((BusinessException) e).getErrorCode())
+                .isEqualTo(ErrorCode.USER_NOT_FOUND);
+
+        verifyNoInteractions(accessLog);
     }
 
     // ── applyAction (신고 처리 결과로 정지) ─────────────────────────────

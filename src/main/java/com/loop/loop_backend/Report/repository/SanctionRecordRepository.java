@@ -8,4 +8,6 @@ import java.util.List;
 public interface SanctionRecordRepository extends JpaRepository<SanctionRecord, Long> {
 
     List<SanctionRecord> findByTargetUser_IdOrderByProcessedAtDesc(Long targetUserId);
+
+    boolean existsByTargetUser_Id(Long targetUserId);
 }

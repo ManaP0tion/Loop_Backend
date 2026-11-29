@@ -1,11 +1,13 @@
 package com.loop.loop_backend.User.service;
 
+import com.loop.loop_backend.Block.repository.BlockRepository;
 import com.loop.loop_backend.Chat.service.ChatService;
 import com.loop.loop_backend.CompanionHeart.repository.CompanionHeartRepository;
 import com.loop.loop_backend.CompanionPost.repository.CompanionPostRepository;
 import com.loop.loop_backend.ConcertScrap.repository.ConcertScrapRepository;
 import com.loop.loop_backend.FavoriteArtist.repository.FavoriteArtistRepository;
 import com.loop.loop_backend.HashTag.repository.UserHashtagRepository;
+import com.loop.loop_backend.Report.repository.SanctionRecordRepository;
 import com.loop.loop_backend.Setlist.repository.SetlistVoteRepository;
 import com.loop.loop_backend.Storage.dto.ImageUploadResponseDto;
 import com.loop.loop_backend.Storage.service.S3StorageService;
@@ -24,6 +26,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.multipart.MultipartFile;
 
+import java.time.LocalDateTime;
 import java.util.List;
 import java.util.stream.Collectors;
 
@@ -44,6 +47,8 @@ public class UserServiceImpl implements UserService {
     private final S3StorageService s3StorageService;
     private final ChatService chatService;
     private final RefreshTokenService refreshTokenService;
+    private final BlockRepository blockRepository;
+    private final SanctionRecordRepository sanctionRecordRepository;
 
 //    @Override
 //    @Transactional
@@ -208,8 +213,27 @@ public class UserServiceImpl implements UserService {
         setlistVoteRepository.deleteAllByUser(user);
         ticketAlarmRepository.deleteAllByUser(user);
 
-        user.withdraw();
+        user.withdraw(piiPurgeAt(user, LocalDateTime.now()));
         refreshTokenService.delete(id);
+    }
+
+    /**
+     * 탈퇴 후 카카오 회원번호·이메일의 개인정보 보관기간 (개인정보 처리방침). 기산점은 탈퇴일, 사유가 여럿이면 가장 늦은 날.
+     * 차단당한 이력 30일, 제재 이력 1년, 영구정지 5년, 정지 중이면 최소 정지 만료일까지. 사유가 없으면 null(즉시 삭제).
+     */
+    private LocalDateTime piiPurgeAt(User user, LocalDateTime now) {
+        LocalDateTime purgeAt = null;
+        if (blockRepository.existsByBlocked_Id(user.getId())) purgeAt = later(purgeAt, now.plusDays(30));
+        if (sanctionRecordRepository.existsByTargetUser_Id(user.getId())) purgeAt = later(purgeAt, now.plusYears(1));
+        if (user.getStatus() == Status.SUSPENDED) {
+            LocalDateTime until = user.getSuspendedUntil();
+            purgeAt = later(purgeAt, until == null ? now.plusYears(5) : until);
+        }
+        return purgeAt;
+    }
+
+    private static LocalDateTime later(LocalDateTime a, LocalDateTime b) {
+        return a == null || b.isAfter(a) ? b : a;
     }
 
     private User findUserOrThrow(Long id) {
