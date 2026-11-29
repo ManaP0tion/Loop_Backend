@@ -267,6 +267,7 @@ public class AdminController {
         User target = r.getTargetUser();
         switch (body.action()) {
             case SUSPEND_30D -> applySuspension(target, LocalDateTime.now().plusDays(30), body.note(), r);
+            case SUSPEND_1Y -> applySuspension(target, LocalDateTime.now().plusDays(365), body.note(), r);
             case PERMANENT -> applySuspension(target, null, body.note(), r);
             case NONE -> { /* no user side effect */ }
         }
