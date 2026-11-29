@@ -52,8 +52,13 @@ public class Artist {
     @Column(name = "itunes_artist_id")
     private Long itunesArtistId;
 
+    // iTunes를 JP 스토어로 조회해서 music.apple.com/jp/... 로 저장된다. 국내 이용자용이라 KR 스토어로 바꿔서 내보낸다
     @Column(name = "artist_view_url", length = 500)
     private String artistViewUrl;
+
+    public String getArtistViewUrl() {
+        return artistViewUrl == null ? null : artistViewUrl.replace("music.apple.com/jp/", "music.apple.com/kr/");
+    }
 
     // 연결한 iTunes 아티스트 이름. 관리자가 맞는 아티스트인지 확인하는 용도(이 필드 추가 전에 연결한 건 null)
     @Column(name = "itunes_artist_name", length = 200)
