@@ -1,6 +1,9 @@
 package com.loop.loop_backend.User.domain;
 
+import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+
+import java.time.LocalDateTime;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
@@ -68,5 +71,32 @@ class UserTest {
         assertThat(user.isProfileInfoAgreed()).isFalse();
         assertThat(user.isAgreementsCompleted()).isFalse();
         assertThat(user.getAgreedAt()).isNull();
+    }
+
+    @Test
+    @DisplayName("정지 중에 탈퇴하고 정지가 안 끝난 채 재가입하면 다시 정지 상태가 된다")
+    void reactivate_WhenSuspensionNotOver_StaysSuspended() {
+        User user = newUser();
+        user.suspend(LocalDateTime.now().plusDays(7));
+        user.withdraw(LocalDateTime.now().plusDays(7));
+
+        user.reactivate(false);
+
+        assertThat(user.getStatus()).isEqualTo(Status.SUSPENDED);
+        assertThat(user.getSuspendedUntil()).isNotNull();
+        assertThat(user.getPiiPurgeAt()).isNull();
+    }
+
+    @Test
+    @DisplayName("개인정보 보관기간 중에 다른 계정이 같은 이메일을 인증했으면 재가입 시 이메일을 비운다")
+    void reactivate_WhenEmailTakenByOther_ClearsEmail() {
+        User user = newUser();
+        user.verifyEmail("user@example.com");
+        user.withdraw(LocalDateTime.now().plusDays(30));
+
+        user.reactivate(true);
+
+        assertThat(user.getStatus()).isEqualTo(Status.ACTIVE);
+        assertThat(user.getEmail()).isNull();
     }
 }

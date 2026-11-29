@@ -45,6 +45,7 @@ import com.loop.loop_backend.User.domain.Role;
 import com.loop.loop_backend.User.domain.Status;
 import com.loop.loop_backend.User.domain.User;
 import com.loop.loop_backend.User.repository.UserRepository;
+import com.loop.loop_backend.User.service.UserService;
 import com.loop.loop_backend.common.exception.BusinessException;
 import com.loop.loop_backend.common.exception.CommonResponse;
 import com.loop.loop_backend.common.exception.ErrorCode;
@@ -98,6 +99,7 @@ import java.util.Map;
 public class AdminController {
 
     private final UserRepository userRepository;
+    private final UserService userService;
     private final ReportRepository reportRepository;
     // 사용자가 "내 제재 이력"(GET /api/users/me/reports/sanctions)에서 조회할 수 있도록,
     // 정지 조치를 적용할 때마다(신고 처리든 아래 직접 정지든) 이곳에도 기록을 남긴다.
@@ -215,8 +217,9 @@ public class AdminController {
     @Transactional
     public ResponseEntity<CommonResponse<UserRow>> terminate(
             @AuthenticationPrincipal Long adminId, HttpServletRequest req, @PathVariable Long id) {
+        // 해지도 탈퇴와 같은 규칙으로 개인정보를 지운다(개인정보 보관기간 포함 - UserServiceImpl.withdrawUser)
+        userService.withdrawUser(id);
         User u = userRepository.findById(id).orElseThrow(() -> new BusinessException(ErrorCode.USER_NOT_FOUND));
-        u.terminate();
         accessLog.log(adminId, req, "TERMINATE_USER", "USER", id, "계정 해지");
         return ResponseEntity.ok(CommonResponse.success(UserRow.of(u)));
     }

@@ -7,6 +7,7 @@ import com.loop.loop_backend.User.domain.User;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 
@@ -23,6 +24,11 @@ public interface UserRepository extends JpaRepository<User, Long> {
     Optional<User> findByEmail(String email);
 
     boolean existsByEmail(String email);
+
+    // 이메일 중복 검사. 탈퇴 후 개인정보 보관기간(pii_purge_at)에 남겨 둔 이메일은 빼야 다른 계정이 그 이메일로 인증할 수 있다
+    boolean existsByEmailAndStatusNot(String email, Status status);
+
+    boolean existsByEmailAndIdNotAndStatusNot(String email, Long id, Status status);
 
     Optional<User> findByAuthProviderAndProviderId(AuthProvider authProvider, String providerId);
 
@@ -49,6 +55,15 @@ public interface UserRepository extends JpaRepository<User, Long> {
     List<User> findByStatusAndSuspendedUntilBefore(Status status, LocalDateTime cutoff);
 
     long countByCreatedAtAfter(LocalDateTime cutoff); // 대시보드: 주간 신규회원
+
+    // 개인정보 보관기간이 지난 탈퇴 회원의 카카오 회원번호·이메일 삭제 (WithdrawnPiiPurgeScheduler)
+    @Modifying(clearAutomatically = true)
+    @Query("""
+        update User u
+        set u.providerId = null, u.email = null, u.piiPurgeAt = null, u.suspendedOnWithdraw = false
+        where u.status = :status and u.piiPurgeAt <= :now
+        """)
+    int purgeWithdrawnPii(@Param("status") Status status, @Param("now") LocalDateTime now);
 
     // 새 공연 알림(NO.47) 수신자: 설정 ON + 이메일 인증(email 존재) + 활동 중. 정지·탈퇴 계정은 받지 않는다.
     @Query("""

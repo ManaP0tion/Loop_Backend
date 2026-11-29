@@ -49,10 +49,11 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
                 return;
             }
 
-            // 약관 미동의 유저는 동의 시트에 필요한 API만 쓸 수 있다. 관리자는 어드민 콘솔이 막히지 않게 제외
-            if (authenticated.isPresent() && !authenticated.get().isAgreementsCompleted()
-                    && authenticated.get().getRole() != Role.ADMIN && !allowedBeforeAgreement(request)) {
-                writeError(response, ErrorCode.TERMS_NOT_AGREED);
+            // 가입 단계(약관 동의 → 이메일 인증)를 마치지 않은 유저는 그 단계에 필요한 API만 쓸 수 있다.
+            // 관리자는 어드민 콘솔이 막히지 않게 제외
+            ErrorCode signupGate = authenticated.map(JwtAuthenticationFilter::signupGate).orElse(null);
+            if (signupGate != null && !allowedDuringSignup(request, signupGate)) {
+                writeError(response, signupGate);
                 return;
             }
 
@@ -78,11 +79,29 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
             new String[]{"PATCH", "/api/users/me/agreements"},
             new String[]{"DELETE", "/api/users/me"});
 
-    private static boolean allowedBeforeAgreement(HttpServletRequest request) {
+    // 약관 동의 후 이메일 인증 전: 위 목록 + 이메일 인증 API (가입 시 검증된 이메일 필수 - 개인정보 처리방침).
+    // 이메일 수집은 개인정보 안내 확인(약관 동의) 뒤라서 약관 동의 전 목록에는 넣지 않는다
+    private static final List<String[]> ALLOWED_BEFORE_EMAIL_VERIFICATION = List.of(
+            new String[]{"POST", "/api/users/me/email/verification-code"},
+            new String[]{"POST", "/api/users/me/email/verify"});
+
+    /** 아직 막아야 하는 가입 단계. 다 마쳤거나 관리자면 null */
+    private static ErrorCode signupGate(User user) {
+        if (user.getRole() == Role.ADMIN) return null;
+        if (!user.isAgreementsCompleted()) return ErrorCode.TERMS_NOT_AGREED;
+        if (!user.isEmailVerified()) return ErrorCode.EMAIL_NOT_VERIFIED;
+        return null;
+    }
+
+    private static boolean allowedDuringSignup(HttpServletRequest request, ErrorCode gate) {
+        if (request.getRequestURI().startsWith("/api/auth/")) return true;
+        if (matches(request, ALLOWED_BEFORE_AGREEMENT)) return true;
+        return gate == ErrorCode.EMAIL_NOT_VERIFIED && matches(request, ALLOWED_BEFORE_EMAIL_VERIFICATION);
+    }
+
+    private static boolean matches(HttpServletRequest request, List<String[]> allowed) {
         String path = request.getRequestURI();
-        if (path.startsWith("/api/auth/")) return true;
-        return ALLOWED_BEFORE_AGREEMENT.stream()
-                .anyMatch(e -> e[0].equals(request.getMethod()) && e[1].equals(path));
+        return allowed.stream().anyMatch(e -> e[0].equals(request.getMethod()) && e[1].equals(path));
     }
 
     private void writeError(HttpServletResponse response, ErrorCode errorCode) throws IOException {

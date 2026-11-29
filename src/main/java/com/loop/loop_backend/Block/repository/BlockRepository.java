@@ -25,6 +25,8 @@ public interface BlockRepository extends JpaRepository<Block, Long> {
 
     void deleteAllByBlocked(User blocked);
 
+    boolean existsByBlocked_Id(Long blockedId);
+
     @Query("""
             SELECT CASE WHEN COUNT(b) > 0 THEN true ELSE false END
             FROM Block b
