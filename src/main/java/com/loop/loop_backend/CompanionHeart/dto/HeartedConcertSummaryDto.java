@@ -39,7 +39,7 @@ public class HeartedConcertSummaryDto {
     @Schema(description = "최근 하트한 순 미리보기 (최대 2개, 목록 조회와 동일한 동행 프로필 정보)")
     private final List<CompanionResponseDto> companions;
 
-    @Schema(description = "동행 기능 상태. CLOSED면 섹션을 맨 아래로 내리고 프로필 대신 종료 안내를 보여준다" +
+    @Schema(description = "동행 기능 상태. CLOSED면 프로필 대신 종료 안내를 보여준다 - 목록에서는 서버가 맨 아래로 정렬해 내려준다" +
             "(비공개 공연도 열린 적이 있으면 CLOSED)", example = "OPEN")
     private final CompanionStatus companionStatus;
 

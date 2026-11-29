@@ -1,7 +1,7 @@
 package com.loop.loop_backend.CompanionHeart.controller;
 
 import com.loop.loop_backend.CompanionHeart.dto.HeartedConcertDetailDto;
-import com.loop.loop_backend.CompanionHeart.dto.HeartedConcertSummaryDto;
+import com.loop.loop_backend.CompanionHeart.dto.HeartedConcertListDto;
 import com.loop.loop_backend.CompanionHeart.service.CompanionHeartService;
 import com.loop.loop_backend.common.exception.CommonResponse;
 import io.swagger.v3.oas.annotations.Operation;
@@ -16,7 +16,6 @@ import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.*;
 
-import java.util.List;
 
 @RestController
 @RequestMapping("/api/companions")
@@ -55,12 +54,22 @@ public class CompanionHeartController {
     }
 
     @GetMapping("/me/hearts")
-    @Operation(summary = "하트 탭 메인 조회", description = "내가 하트한 프로필을 콘서트별로 묶어서 조회합니다. " +
-            "콘서트별로 최근 하트한 순 미리보기 최대 2개와 전체 개수가 함께 내려갑니다.")
-    @ApiResponse(responseCode = "200", description = "조회 성공")
-    public ResponseEntity<CommonResponse<List<HeartedConcertSummaryDto>>> getMyHeartedConcerts(
-            @AuthenticationPrincipal Long userId) {
-        return ResponseEntity.ok(CommonResponse.success(companionHeartService.getMyHeartedConcerts(userId)));
+    @Operation(summary = "하트 탭 메인 조회", description = "내가 하트한 프로필을 콘서트별로 묶어서 조회합니다.\n\n" +
+            "- 콘서트별로 최근 하트한 순 미리보기 최대 2개와 하트 개수(heartCount)가 함께 내려갑니다\n" +
+            "- 정렬: 종료(CLOSED)되지 않은 공연이 위, 종료된 공연이 아래. 각각 최근 하트한 순\n" +
+            "- size: 앞에서부터 size개 공연만 내려갑니다. 생략하면 전체\n" +
+            "- totalCount: 하트한 공연 전체 수(종료 포함). size와 상관없음 - 전체보기 버튼 판단용")
+    @ApiResponses({
+            @ApiResponse(responseCode = "200", description = "조회 성공"),
+            @ApiResponse(responseCode = "400", description = "size가 1보다 작음",
+                    content = @Content(examples = @ExampleObject(
+                            value = "{\"success\":false,\"message\":\"입력값이 올바르지 않습니다.\",\"code\":400}")))
+    })
+    public ResponseEntity<CommonResponse<HeartedConcertListDto>> getMyHeartedConcerts(
+            @AuthenticationPrincipal Long userId,
+            @Parameter(description = "가져올 공연 개수(메인 미리보기용). 생략하면 전체")
+            @RequestParam(required = false) Integer size) {
+        return ResponseEntity.ok(CommonResponse.success(companionHeartService.getMyHeartedConcerts(userId, size)));
     }
 
     @GetMapping("/me/hearts/{concertId}")

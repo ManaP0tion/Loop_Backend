@@ -3,6 +3,7 @@ package com.loop.loop_backend.CompanionHeart.service;
 import com.loop.loop_backend.Block.repository.BlockRepository;
 import com.loop.loop_backend.CompanionHeart.domain.CompanionHeart;
 import com.loop.loop_backend.CompanionHeart.dto.HeartedConcertDetailDto;
+import com.loop.loop_backend.CompanionHeart.dto.HeartedConcertListDto;
 import com.loop.loop_backend.CompanionHeart.dto.HeartedConcertSummaryDto;
 import com.loop.loop_backend.CompanionHeart.repository.CompanionHeartRepository;
 import com.loop.loop_backend.CompanionPost.domain.CompanionActivity;
@@ -198,7 +199,7 @@ class CompanionHeartServiceImplTest {
         );
         when(companionHeartRepository.findAllByUser_IdOrderByCreatedAtDesc(VIEWER_ID)).thenReturn(hearts);
 
-        List<HeartedConcertSummaryDto> result = companionHeartService.getMyHeartedConcerts(VIEWER_ID);
+        List<HeartedConcertSummaryDto> result = companionHeartService.getMyHeartedConcerts(VIEWER_ID, null).concerts();
 
         assertThat(result).hasSize(2);
         HeartedConcertSummaryDto concertAGroup = result.stream()
@@ -225,7 +226,7 @@ class CompanionHeartServiceImplTest {
         when(companionHeartRepository.findAllByUser_IdOrderByCreatedAtDesc(VIEWER_ID))
                 .thenReturn(List.of(CompanionHeart.builder().user(viewer).companionPost(post).build()));
 
-        List<HeartedConcertSummaryDto> result = companionHeartService.getMyHeartedConcerts(VIEWER_ID);
+        List<HeartedConcertSummaryDto> result = companionHeartService.getMyHeartedConcerts(VIEWER_ID, null).concerts();
 
         assertThat(result.get(0).getVenue()).isEqualTo("KSPO DOME");
     }
@@ -240,9 +241,124 @@ class CompanionHeartServiceImplTest {
         when(companionHeartRepository.findAllByUser_IdOrderByCreatedAtDesc(VIEWER_ID))
                 .thenReturn(List.of(CompanionHeart.builder().user(viewer).companionPost(post).build()));
 
-        List<HeartedConcertSummaryDto> result = companionHeartService.getMyHeartedConcerts(VIEWER_ID);
+        List<HeartedConcertSummaryDto> result = companionHeartService.getMyHeartedConcerts(VIEWER_ID, null).concerts();
 
         assertThat(result.get(0).getVenue()).isEqualTo("올림픽공원 (KSPO DOME)");
+    }
+
+    // ── 메인 미리보기(size)와 전체보기(totalCount) ──────────────────────────
+    // 요구사항: 메인에는 공연을 size개만 보여주고, totalCount(하트한 공연 전체 수)로 전체보기 버튼을 판단한다.
+    // 종료된 공연은 아래로 내려가므로, 메인 미리보기에는 진행 중인 공연이 먼저 담겨야 한다.
+
+    // 공연마다 하트 1개씩, 인자 순서가 최근 하트순(맨 앞이 가장 최근)
+    private void heartedInRecentOrder(Concert... concerts) {
+        User viewer = testUser(VIEWER_ID);
+        User author = testUser(AUTHOR_ID);
+        List<CompanionHeart> hearts = new java.util.ArrayList<>();
+        for (int i = 0; i < concerts.length; i++) {
+            CompanionPost post = testPost(1000L + i, author, concerts[i], WatchDay.DAY1);
+            hearts.add(CompanionHeart.builder().user(viewer).companionPost(post).build());
+        }
+        when(companionHeartRepository.findAllByUser_IdOrderByCreatedAtDesc(VIEWER_ID)).thenReturn(hearts);
+    }
+
+    private Concert closedConcert(long id, String title) {
+        Concert concert = testConcert(id, title);
+        concert.changePublished(true, java.time.LocalDateTime.now());
+        concert.changeCompanionEnabled(true);
+        concert.changeCompanionEnabled(false); // 모집하다가 종료
+        return concert;
+    }
+
+    private List<Long> concertIds(HeartedConcertListDto result) {
+        return result.concerts().stream().map(HeartedConcertSummaryDto::getConcertId).toList();
+    }
+
+    @Test
+    void size를_주면_공연을_그_개수만큼만_주고_totalCount는_하트한_공연_전체_수다() {
+        heartedInRecentOrder(testConcert(1L, "A"), testConcert(2L, "B"), testConcert(3L, "C"),
+                testConcert(4L, "D"), testConcert(5L, "E"));
+
+        HeartedConcertListDto result = companionHeartService.getMyHeartedConcerts(VIEWER_ID, 3);
+
+        assertThat(concertIds(result)).containsExactly(1L, 2L, 3L);
+        assertThat(result.totalCount()).isEqualTo(5);
+    }
+
+    @Test
+    void size가_없으면_하트한_공연을_전부_준다() {
+        heartedInRecentOrder(testConcert(1L, "A"), testConcert(2L, "B"), testConcert(3L, "C"),
+                testConcert(4L, "D"));
+
+        HeartedConcertListDto result = companionHeartService.getMyHeartedConcerts(VIEWER_ID, null);
+
+        assertThat(concertIds(result)).containsExactly(1L, 2L, 3L, 4L);
+        assertThat(result.totalCount()).isEqualTo(4);
+    }
+
+    @Test
+    void 하트한_공연이_size보다_적으면_있는_만큼만_준다() {
+        heartedInRecentOrder(testConcert(1L, "A"), testConcert(2L, "B"));
+
+        HeartedConcertListDto result = companionHeartService.getMyHeartedConcerts(VIEWER_ID, 3);
+
+        assertThat(concertIds(result)).containsExactly(1L, 2L);
+        assertThat(result.totalCount()).isEqualTo(2);
+    }
+
+    @Test
+    void 종료된_공연은_최근에_하트했어도_아래로_내려가_메인_미리보기에서_밀려난다() {
+        // 가장 최근에 하트한 두 공연이 종료된 공연
+        heartedInRecentOrder(closedConcert(1L, "종료1"), closedConcert(2L, "종료2"),
+                testConcert(3L, "A"), testConcert(4L, "B"), testConcert(5L, "C"));
+
+        HeartedConcertListDto result = companionHeartService.getMyHeartedConcerts(VIEWER_ID, 3);
+
+        assertThat(concertIds(result)).containsExactly(3L, 4L, 5L);
+        assertThat(result.totalCount()).isEqualTo(5); // 종료된 공연도 전체보기에 나오므로 센다
+    }
+
+    @Test
+    void 진행_중인_공연이_size보다_적으면_남는_자리에_종료된_공연이_최근_하트순으로_들어간다() {
+        heartedInRecentOrder(closedConcert(1L, "종료1"), testConcert(2L, "A"), closedConcert(3L, "종료2"),
+                testConcert(4L, "B"));
+
+        HeartedConcertListDto result = companionHeartService.getMyHeartedConcerts(VIEWER_ID, 3);
+
+        assertThat(concertIds(result)).containsExactly(2L, 4L, 1L);
+    }
+
+    @Test
+    void 전체보기도_진행_중인_공연이_위_종료된_공연이_아래이고_각각_최근_하트순이다() {
+        heartedInRecentOrder(closedConcert(1L, "종료1"), testConcert(2L, "A"), closedConcert(3L, "종료2"),
+                testConcert(4L, "B"));
+
+        HeartedConcertListDto result = companionHeartService.getMyHeartedConcerts(VIEWER_ID, null);
+
+        assertThat(concertIds(result)).containsExactly(2L, 4L, 1L, 3L);
+    }
+
+    @Test
+    void 하트탭에서_제외된_프로필만_있는_공연은_totalCount에_세지_않는다() {
+        User viewer = testUser(VIEWER_ID);
+        User author = testUser(AUTHOR_ID);
+        CompanionPost visible = testPost(11L, author, testConcert(1L, "A"), WatchDay.DAY1);
+        CompanionPost hidden = testPost(12L, author, testConcert(2L, "B"), WatchDay.DAY1);
+        hidden.toggleVisible(false);
+        when(companionHeartRepository.findAllByUser_IdOrderByCreatedAtDesc(VIEWER_ID)).thenReturn(List.of(
+                CompanionHeart.builder().user(viewer).companionPost(visible).build(),
+                CompanionHeart.builder().user(viewer).companionPost(hidden).build()));
+
+        HeartedConcertListDto result = companionHeartService.getMyHeartedConcerts(VIEWER_ID, 3);
+
+        assertThat(concertIds(result)).containsExactly(1L);
+        assertThat(result.totalCount()).isEqualTo(1);
+    }
+
+    @Test
+    void size가_1보다_작으면_잘못된_입력이다() {
+        assertThatThrownBy(() -> companionHeartService.getMyHeartedConcerts(VIEWER_ID, 0))
+                .isInstanceOf(IllegalArgumentException.class);
     }
 
     @Test
@@ -261,7 +377,7 @@ class CompanionHeartServiceImplTest {
         );
         when(companionHeartRepository.findAllByUser_IdOrderByCreatedAtDesc(VIEWER_ID)).thenReturn(hearts);
 
-        List<HeartedConcertSummaryDto> result = companionHeartService.getMyHeartedConcerts(VIEWER_ID);
+        List<HeartedConcertSummaryDto> result = companionHeartService.getMyHeartedConcerts(VIEWER_ID, null).concerts();
 
         assertThat(result).hasSize(1);
         assertThat(result.get(0).getHeartCount()).isEqualTo(1);
@@ -278,7 +394,7 @@ class CompanionHeartServiceImplTest {
         when(companionHeartRepository.findAllByUser_IdOrderByCreatedAtDesc(VIEWER_ID))
                 .thenReturn(List.of(CompanionHeart.builder().user(viewer).companionPost(post).build()));
 
-        List<HeartedConcertSummaryDto> result = companionHeartService.getMyHeartedConcerts(VIEWER_ID);
+        List<HeartedConcertSummaryDto> result = companionHeartService.getMyHeartedConcerts(VIEWER_ID, null).concerts();
 
         assertThat(result).isEmpty();
     }
@@ -295,7 +411,7 @@ class CompanionHeartServiceImplTest {
         when(blockRepository.findBlockedRelatedUserIds(VIEWER_ID, List.of(AUTHOR_ID)))
                 .thenReturn(List.of(AUTHOR_ID));
 
-        List<HeartedConcertSummaryDto> result = companionHeartService.getMyHeartedConcerts(VIEWER_ID);
+        List<HeartedConcertSummaryDto> result = companionHeartService.getMyHeartedConcerts(VIEWER_ID, null).concerts();
 
         assertThat(result).isEmpty();
     }
@@ -316,7 +432,7 @@ class CompanionHeartServiceImplTest {
                         CompanionHeart.builder().user(viewer).companionPost(activePost).build()
                 ));
 
-        List<HeartedConcertSummaryDto> result = companionHeartService.getMyHeartedConcerts(VIEWER_ID);
+        List<HeartedConcertSummaryDto> result = companionHeartService.getMyHeartedConcerts(VIEWER_ID, null).concerts();
 
         assertThat(result).hasSize(1);
         assertThat(result.get(0).getConcertId()).isEqualTo(200L);
@@ -395,7 +511,7 @@ class CompanionHeartServiceImplTest {
         when(userHashtagRepository.findAllByUser_IdInOrderByIdAsc(any()))
                 .thenReturn(List.of(hashtag(1L, author, "낯가림"), hashtag(2L, author, "계획형")));
 
-        List<CompanionResponseDto> preview = companionHeartService.getMyHeartedConcerts(VIEWER_ID).get(0).getCompanions();
+        List<CompanionResponseDto> preview = companionHeartService.getMyHeartedConcerts(VIEWER_ID, null).concerts().get(0).getCompanions();
         List<CompanionResponseDto> day1 = companionHeartService.getMyHeartedCompanionsByConcert(VIEWER_ID, 100L)
                 .getDays().get(WatchDay.DAY1);
 

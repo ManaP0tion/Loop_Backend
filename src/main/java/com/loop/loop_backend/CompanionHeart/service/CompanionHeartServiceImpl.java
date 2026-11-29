@@ -3,6 +3,7 @@ package com.loop.loop_backend.CompanionHeart.service;
 import com.loop.loop_backend.Block.repository.BlockRepository;
 import com.loop.loop_backend.CompanionHeart.domain.CompanionHeart;
 import com.loop.loop_backend.CompanionHeart.dto.HeartedConcertDetailDto;
+import com.loop.loop_backend.CompanionHeart.dto.HeartedConcertListDto;
 import com.loop.loop_backend.CompanionHeart.dto.HeartedConcertSummaryDto;
 import com.loop.loop_backend.CompanionHeart.repository.CompanionHeartRepository;
 import com.loop.loop_backend.CompanionPost.domain.CompanionPost;
@@ -10,6 +11,7 @@ import com.loop.loop_backend.CompanionPost.domain.WatchDay;
 import com.loop.loop_backend.CompanionPost.dto.CompanionResponseDto;
 import com.loop.loop_backend.CompanionPost.dto.CompanionResponseDto.HashtagSummary;
 import com.loop.loop_backend.CompanionPost.repository.CompanionPostRepository;
+import com.loop.loop_backend.Concert.domain.CompanionStatus;
 import com.loop.loop_backend.Concert.domain.Concert;
 import com.loop.loop_backend.Concert.repository.ConcertRepository;
 import com.loop.loop_backend.HashTag.repository.UserHashtagRepository;
@@ -25,6 +27,7 @@ import org.springframework.transaction.annotation.Transactional;
 import java.time.LocalDateTime;
 import java.time.ZoneId;
 import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.EnumMap;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
@@ -77,24 +80,39 @@ public class CompanionHeartServiceImpl implements CompanionHeartService {
     }
 
     @Override
-    public List<HeartedConcertSummaryDto> getMyHeartedConcerts(Long userId) {
+    public HeartedConcertListDto getMyHeartedConcerts(Long userId, Integer size) {
+        if (size != null && size < 1) {
+            throw new IllegalArgumentException("size는 1 이상이어야 한다");
+        }
         List<CompanionHeart> hearts = filterHiddenOrBlocked(userId,
                 companionHeartRepository.findAllByUser_IdOrderByCreatedAtDesc(userId));
 
+        // 최근 하트순으로 읽었으니 공연이 처음 나온 순서 = 그 공연에 마지막으로 하트한 순서
         Map<Long, List<CompanionHeart>> byConcert = new LinkedHashMap<>();
         for (CompanionHeart heart : hearts) {
             Long concertId = heart.getCompanionPost().getConcert().getId();
             byConcert.computeIfAbsent(concertId, k -> new ArrayList<>()).add(heart);
         }
 
+        // 종료(CLOSED)된 공연은 아래로 - size로 자르기 전에 정렬해야 메인 미리보기에 진행 중인 공연이 먼저 담긴다.
+        // 안정 정렬이라 같은 그룹 안에서는 최근 하트순이 유지된다
+        List<List<CompanionHeart>> groups = byConcert.values().stream()
+                .sorted(Comparator.comparing(group -> isClosed(group.get(0).getCompanionPost().getConcert())))
+                .toList();
+        List<List<CompanionHeart>> shown = size == null ? groups : groups.stream().limit(size).toList();
+
         // 성격은 화면에 나가는 미리보기(공연마다 최대 2개)의 작성자 것만 한 번에 읽는다
-        Map<Long, List<HashtagSummary>> hashtags = hashtagsByAuthor(byConcert.values().stream()
+        Map<Long, List<HashtagSummary>> hashtags = hashtagsByAuthor(shown.stream()
                 .flatMap(group -> group.stream().limit(PREVIEW_SIZE))
                 .toList());
 
-        return byConcert.values().stream()
+        return new HeartedConcertListDto(groups.size(), shown.stream()
                 .map(group -> toSummaryDto(group, hashtags))
-                .toList();
+                .toList());
+    }
+
+    private static boolean isClosed(Concert concert) {
+        return concert.companionStatusForUsers() == CompanionStatus.CLOSED;
     }
 
     private HeartedConcertSummaryDto toSummaryDto(List<CompanionHeart> group, Map<Long, List<HashtagSummary>> hashtags) {
