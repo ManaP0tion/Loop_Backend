@@ -30,7 +30,7 @@ public class HeartedConcertSummaryDto {
     @Schema(description = "콘서트 종료일")
     private final LocalDate endDate;
 
-    @Schema(description = "공연 장소", example = "잠실종합운동장")
+    @Schema(description = "공연 장소. 관리자가 연결한 공연장 이름, 연결 전이면 KOPIS 장소명", example = "잠실종합운동장")
     private final String venue;
 
     @Schema(description = "이 콘서트에서 내가 하트한 프로필 총 개수", example = "5")

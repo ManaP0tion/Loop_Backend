@@ -111,7 +111,7 @@ public class CompanionHeartServiceImpl implements CompanionHeartService {
                 concert.getArtist() != null ? concert.getArtist().getName() : null,
                 concert.getStartDate(),
                 concert.getEndDate(),
-                concert.getVenue(),
+                concert.venueName(),
                 group.size(),
                 preview,
                 concert.companionStatusForUsers());

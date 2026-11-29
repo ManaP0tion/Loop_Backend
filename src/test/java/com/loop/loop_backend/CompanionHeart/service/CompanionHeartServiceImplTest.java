@@ -19,6 +19,7 @@ import com.loop.loop_backend.User.domain.AuthProvider;
 import com.loop.loop_backend.User.domain.Status;
 import com.loop.loop_backend.User.domain.User;
 import com.loop.loop_backend.User.repository.UserRepository;
+import com.loop.loop_backend.Venue.domain.Venue;
 import com.loop.loop_backend.common.exception.BusinessException;
 import com.loop.loop_backend.common.exception.ErrorCode;
 import org.junit.jupiter.api.Test;
@@ -210,6 +211,38 @@ class CompanionHeartServiceImplTest {
                 .filter(g -> g.getConcertId().equals(200L)).findFirst().orElseThrow();
         assertThat(concertBGroup.getHeartCount()).isEqualTo(1);
         assertThat(concertBGroup.getCompanions()).hasSize(1);
+    }
+
+    // 요구사항: 하트 탭의 공연 장소는 관리자 페이지(공연장 관리)에 보이는 공연장과 같아야 한다
+    @Test
+    void 관리자가_공연장을_연결한_공연은_하트탭에_그_공연장_이름이_나온다() {
+        User viewer = testUser(VIEWER_ID);
+        Concert concert = Concert.builder().title("콘서트").category(ConcertCategory.STAGE)
+                .venue("올림픽공원 (KSPO DOME)").build(); // KOPIS 원본 장소명
+        ReflectionTestUtils.setField(concert, "id", 100L);
+        concert.changeVenue(Venue.builder().name("KSPO DOME").address("서울특별시 송파구").build());
+        CompanionPost post = testPost(11L, testUser(AUTHOR_ID), concert, WatchDay.DAY1);
+        when(companionHeartRepository.findAllByUser_IdOrderByCreatedAtDesc(VIEWER_ID))
+                .thenReturn(List.of(CompanionHeart.builder().user(viewer).companionPost(post).build()));
+
+        List<HeartedConcertSummaryDto> result = companionHeartService.getMyHeartedConcerts(VIEWER_ID);
+
+        assertThat(result.get(0).getVenue()).isEqualTo("KSPO DOME");
+    }
+
+    @Test
+    void 공연장이_아직_연결되지_않은_공연은_KOPIS_장소명이_나온다() {
+        User viewer = testUser(VIEWER_ID);
+        Concert concert = Concert.builder().title("콘서트").category(ConcertCategory.STAGE)
+                .venue("올림픽공원 (KSPO DOME)").build();
+        ReflectionTestUtils.setField(concert, "id", 100L);
+        CompanionPost post = testPost(11L, testUser(AUTHOR_ID), concert, WatchDay.DAY1);
+        when(companionHeartRepository.findAllByUser_IdOrderByCreatedAtDesc(VIEWER_ID))
+                .thenReturn(List.of(CompanionHeart.builder().user(viewer).companionPost(post).build()));
+
+        List<HeartedConcertSummaryDto> result = companionHeartService.getMyHeartedConcerts(VIEWER_ID);
+
+        assertThat(result.get(0).getVenue()).isEqualTo("올림픽공원 (KSPO DOME)");
     }
 
     @Test
