@@ -152,7 +152,7 @@ class EmailVerificationServiceImplTest {
         User user = testUser();
         when(valueOperations.get(EMAIL_KEY)).thenReturn(EMAIL);
         when(valueOperations.get(CODE_KEY)).thenReturn("123456");
-        when(userRepository.findByEmail(EMAIL)).thenReturn(Optional.empty());
+        when(userRepository.existsByEmailAndIdNotAndStatusNot(EMAIL, USER_ID, Status.WITHDRAWN)).thenReturn(false);
         when(userRepository.findById(USER_ID)).thenReturn(Optional.of(user));
 
         emailVerificationService.verifyCode(USER_ID, EMAIL, "123456");
@@ -207,7 +207,7 @@ class EmailVerificationServiceImplTest {
         ReflectionTestUtils.setField(otherUser, "id", 999L);
         when(valueOperations.get(EMAIL_KEY)).thenReturn(EMAIL);
         when(valueOperations.get(CODE_KEY)).thenReturn("123456");
-        when(userRepository.findByEmail(EMAIL)).thenReturn(Optional.of(otherUser));
+        when(userRepository.existsByEmailAndIdNotAndStatusNot(EMAIL, USER_ID, Status.WITHDRAWN)).thenReturn(true);
 
         assertThatThrownBy(() -> emailVerificationService.verifyCode(USER_ID, EMAIL, "123456"))
                 .isInstanceOf(BusinessException.class)
@@ -223,7 +223,7 @@ class EmailVerificationServiceImplTest {
         ReflectionTestUtils.setField(user, "id", USER_ID);
         when(valueOperations.get(EMAIL_KEY)).thenReturn(EMAIL);
         when(valueOperations.get(CODE_KEY)).thenReturn("123456");
-        when(userRepository.findByEmail(EMAIL)).thenReturn(Optional.of(user));
+        when(userRepository.existsByEmailAndIdNotAndStatusNot(EMAIL, USER_ID, Status.WITHDRAWN)).thenReturn(false);
         when(userRepository.findById(USER_ID)).thenReturn(Optional.of(user));
 
         emailVerificationService.verifyCode(USER_ID, EMAIL, "123456");

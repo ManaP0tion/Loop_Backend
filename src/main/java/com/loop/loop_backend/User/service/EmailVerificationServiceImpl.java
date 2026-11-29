@@ -1,6 +1,7 @@
 package com.loop.loop_backend.User.service;
 
 import com.loop.loop_backend.Mail.service.MailService;
+import com.loop.loop_backend.User.domain.Status;
 import com.loop.loop_backend.User.domain.User;
 import com.loop.loop_backend.User.repository.UserRepository;
 import com.loop.loop_backend.common.exception.BusinessException;
@@ -103,11 +104,9 @@ public class EmailVerificationServiceImpl implements EmailVerificationService {
         redisTemplate.delete(emailKey(userId));
         redisTemplate.delete(failCountKey(userId));
 
-        userRepository.findByEmail(email)
-                .filter(existing -> !existing.getId().equals(userId))
-                .ifPresent(existing -> {
-                    throw new BusinessException(ErrorCode.DUPLICATE_EMAIL);
-                });
+        if (userRepository.existsByEmailAndIdNotAndStatusNot(email, userId, Status.WITHDRAWN)) {
+            throw new BusinessException(ErrorCode.DUPLICATE_EMAIL);
+        }
 
         User user = userRepository.findById(userId)
                 .orElseThrow(() -> new BusinessException(ErrorCode.USER_NOT_FOUND));
