@@ -203,8 +203,6 @@ public class MailServiceImpl implements MailService {
         context.setVariable("recipientNickname", recipientNickname);
         context.setVariable("concerts", concerts);
         context.setVariable("frontendUrl", frontendUrl);
-        // ponytail: 로그인 없이 처리되는 수신거부 페이지(토큰 링크)가 생기기 전까지 알림 설정 화면으로 보낸다
-        context.setVariable("unsubscribeUrl", frontendUrl + "/settings/notifications");
 
         String html = templateEngine.process("mail/new-concert-notification", context);
         dispatch(sesMailSender, MailType.NEW_CONCERT, toEmail, NewConcertSummary.mailSubject(concerts), html);
@@ -224,7 +222,6 @@ public class MailServiceImpl implements MailService {
         context.setVariable("headline", timing.headline(mail));
         context.setVariable("intro", timing.intro(mail));
         context.setVariable("mail", mail);
-        context.setVariable("unsubscribeUrl", unsubscribeUrl);
         context.setVariable("frontendUrl", frontendUrl);
 
         String html = templateEngine.process("mail/ticket-alarm-notification", context);

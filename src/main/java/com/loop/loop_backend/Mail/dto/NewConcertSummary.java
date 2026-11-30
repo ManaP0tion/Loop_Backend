@@ -25,10 +25,12 @@ public record NewConcertSummary(
                 period(concert.getStartDate(), concert.getEndDate()), venueName(concert));
     }
 
-    /** 메일 제목. 여러 공연을 한 통에 묶으면 첫 공연명 뒤에 나머지 개수를 붙인다. */
+    /** 메일 제목. 광고성 메일이라 "(광고)"로 시작한다. 여러 공연을 한 통에 묶으면 공연명 대신 개수를 쓴다. */
     public static String mailSubject(List<NewConcertSummary> concerts) {
-        String subject = "[Loop 신규 공연] " + concerts.get(0).title();
-        return concerts.size() == 1 ? subject : subject + " 외 " + (concerts.size() - 1) + "건";
+        String prefix = "(광고) [Loop 신규 공연] ";
+        return concerts.size() == 1
+                ? prefix + concerts.get(0).title()
+                : prefix + "새 공연 " + concerts.size() + "개가 등록됐어요";
     }
 
     // 공연 메일(새 공연·예매 알림)이 같은 형식으로 쓴다
