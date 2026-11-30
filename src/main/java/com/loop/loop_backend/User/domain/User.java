@@ -76,10 +76,11 @@ public class User {
     @Column(name = "blocked_user_id")
     private Long blockedUserId;
 
-    // 가입 시점엔 이메일이 없어서(온보딩에 이메일 입력이 없음) 기본 OFF - 이메일 등록 후 알림 설정에서 직접 켜야 함
-    // 현재 미사용: 동행 기반 공연 리마인더 메일을 없앴다. 예매 알림 작업에서 재활용할지 정할 때까지 설정값만 남긴다
-    @Column(name = "concert_reminder_email", nullable = false)
-    private boolean concertReminderEmail = false;
+    // 예매 알림 메일 전체 on/off. 꺼져 있으면 공연별 예매 알림(TicketAlarm)을 켜 둬도 보내지 않는다(공연별 설정은 그대로 남는다).
+    // 공연별 알림을 켜는 것 자체가 신청이라 기본 ON. 이름은 예전 동행 기반 공연 리마인더 설정을 재활용해서 남았다
+    // columnDefinition: 기존 행이 있는 테이블에 컬럼을 추가할 때 true로 채우려고(ddl-auto update)
+    @Column(name = "concert_reminder_email", nullable = false, columnDefinition = "boolean default true")
+    private boolean concertReminderEmail = true;
 
     // 미확인 채팅 알림 메일. 기본 ON - 서비스 알림이라 처음부터 받게 한다.
     // 이메일이 없으면 발송 대상에서 빠지므로(findDailyUnreadDigest) 이메일을 등록한 뒤부터 실제로 받는다
@@ -261,7 +262,7 @@ public class User {
         this.suspendedOnWithdraw = false;
         this.piiPurgeAt = null;
         if (emailTakenByOther) this.email = null;
-        this.concertReminderEmail = false;
+        this.concertReminderEmail = true;
         this.chatNotificationEmail = true;
         this.setlistResultEmail = true;
         this.newConcertEmail = false;

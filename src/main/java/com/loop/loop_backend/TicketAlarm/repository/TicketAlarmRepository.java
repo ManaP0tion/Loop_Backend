@@ -28,10 +28,11 @@ public interface TicketAlarmRepository extends JpaRepository<TicketAlarm, Long> 
     List<ConcertAlarmType> findTypesByUserIdAndConcertIdIn(@Param("userId") Long userId,
                                                            @Param("concertIds") Collection<Long> concertIds);
 
-    // 예매 알림 발송 대상: 이 공연의 이 유형 알림을 켠 활동 중인 유저 중 이메일이 있는 사람
+    // 예매 알림 발송 대상: 이 공연의 이 유형 알림을 켠 활동 중인 유저 중 전체 예매 알림이 켜져 있고 이메일이 있는 사람
     @Query("SELECT new com.loop.loop_backend.User.repository.MailRecipient(u.email, u.nickname) " +
             "FROM TicketAlarm a JOIN a.user u " +
             "WHERE a.concert.id = :concertId AND a.type = :type AND u.status = :status AND u.email IS NOT NULL " +
+            "AND u.concertReminderEmail = true " +
             "ORDER BY u.id")
     List<MailRecipient> findRecipients(@Param("concertId") Long concertId, @Param("type") TicketAlarmType type,
                                        @Param("status") Status status);

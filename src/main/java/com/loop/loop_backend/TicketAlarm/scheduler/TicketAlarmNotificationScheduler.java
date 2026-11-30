@@ -52,9 +52,9 @@ public class TicketAlarmNotificationScheduler {
         if (deliveries.isEmpty()) return;
         int failed = 0;
         for (Delivery d : deliveries) {
-            // 템플릿 오류 등으로 한 명이 막혀도 나머지는 보낸다. 수신거부 링크는 방식이 정해질 때까지 넣지 않는다(null)
+            // 템플릿 오류 등으로 한 명이 막혀도 나머지는 보낸다
             try {
-                mailService.sendTicketAlarmNotification(d.email(), d.nickname(), d.mail(), timing, null);
+                mailService.sendTicketAlarmNotification(d.email(), d.nickname(), d.mail(), timing);
             } catch (Exception e) {
                 failed++;
                 log.error("예매 알림 메일 발송 실패 (timing={}, concertId={}, to={})", timing, d.mail().concertId(), d.email(), e);
