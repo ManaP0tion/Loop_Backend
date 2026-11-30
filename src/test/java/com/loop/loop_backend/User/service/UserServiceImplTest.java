@@ -13,11 +13,15 @@ import com.loop.loop_backend.HashTag.repository.UserHashtagRepository;
 import com.loop.loop_backend.Storage.service.S3StorageService;
 import com.loop.loop_backend.TicketAlarm.repository.TicketAlarmRepository;
 import com.loop.loop_backend.User.domain.AuthProvider;
+import com.loop.loop_backend.User.domain.ConsentSource;
+import com.loop.loop_backend.User.domain.ConsentType;
+import com.loop.loop_backend.User.domain.MarketingConsentHistory;
 import com.loop.loop_backend.User.domain.Status;
 import com.loop.loop_backend.User.domain.User;
 import com.loop.loop_backend.User.dto.NotificationSettingsRequestDto;
 import com.loop.loop_backend.User.dto.OnboardingRequestDto;
 import com.loop.loop_backend.User.dto.TermsAgreementRequestDto;
+import com.loop.loop_backend.User.repository.MarketingConsentHistoryRepository;
 import com.loop.loop_backend.User.repository.UserRepository;
 import com.loop.loop_backend.auth.service.RefreshTokenService;
 import com.loop.loop_backend.common.exception.BusinessException;
@@ -25,6 +29,7 @@ import com.loop.loop_backend.common.exception.ErrorCode;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.mockito.ArgumentCaptor;
 import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
@@ -34,10 +39,14 @@ import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.test.util.ReflectionTestUtils;
 
 import java.time.LocalDateTime;
+import java.util.List;
 import java.util.Optional;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
@@ -59,6 +68,7 @@ class UserServiceImplTest {
     @Mock RefreshTokenService refreshTokenService;
     @Mock BlockRepository blockRepository;
     @Mock SanctionRecordRepository sanctionRecordRepository;
+    @Mock MarketingConsentHistoryRepository marketingConsentHistoryRepository;
     @InjectMocks UserServiceImpl userService;
 
     private static final Long USER_ID = 1L;
@@ -127,6 +137,113 @@ class UserServiceImplTest {
         userService.updateNotificationSettings(USER_ID, off);
         assertThat(user.isNewConcertEmail()).isFalse();
         assertThat(user.isChatNotificationEmail()).isTrue();
+    }
+
+    // ── 광고성 수신 동의 이력 (새 공연 알림) ─────────────────────────────────
+
+    private static NotificationSettingsRequestDto newConcertEmail(Boolean value) {
+        NotificationSettingsRequestDto dto = new NotificationSettingsRequestDto();
+        dto.setNewConcertEmail(value);
+        return dto;
+    }
+
+    private List<MarketingConsentHistory> savedHistories(int times) {
+        ArgumentCaptor<MarketingConsentHistory> captor = ArgumentCaptor.forClass(MarketingConsentHistory.class);
+        verify(marketingConsentHistoryRepository, times(times)).save(captor.capture());
+        return captor.getAllValues();
+    }
+
+    @Test
+    void 새_공연_알림을_켜면_설정_화면_경로의_동의_이력이_한_줄_쌓인다() {
+        when(userRepository.findById(USER_ID)).thenReturn(Optional.of(testUser()));
+
+        userService.updateNotificationSettings(USER_ID, newConcertEmail(true));
+
+        MarketingConsentHistory history = savedHistories(1).get(0);
+        assertThat(history.getUserId()).isEqualTo(USER_ID);
+        assertThat(history.getConsentType()).isEqualTo(ConsentType.NEW_CONCERT_EMAIL);
+        assertThat(history.isAgreed()).isTrue();
+        assertThat(history.getSource()).isEqualTo(ConsentSource.SETTINGS);
+    }
+
+    @Test
+    void 새_공연_알림을_끄면_설정_화면_경로의_철회_이력이_쌓인다() {
+        when(userRepository.findById(USER_ID)).thenReturn(Optional.of(testUser()));
+
+        userService.updateNotificationSettings(USER_ID, newConcertEmail(true));
+        userService.updateNotificationSettings(USER_ID, newConcertEmail(false));
+
+        List<MarketingConsentHistory> histories = savedHistories(2);
+        assertThat(histories.get(1).isAgreed()).isFalse();
+        assertThat(histories.get(1).getSource()).isEqualTo(ConsentSource.SETTINGS);
+    }
+
+    @Test
+    void 이미_켜진_상태에서_다시_켜면_이력이_쌓이지_않는다() {
+        when(userRepository.findById(USER_ID)).thenReturn(Optional.of(testUser()));
+
+        userService.updateNotificationSettings(USER_ID, newConcertEmail(true));
+        userService.updateNotificationSettings(USER_ID, newConcertEmail(true));
+
+        savedHistories(1);
+    }
+
+    @Test
+    void 꺼진_상태에서_다시_끄면_이력이_쌓이지_않는다() {
+        when(userRepository.findById(USER_ID)).thenReturn(Optional.of(testUser()));
+
+        userService.updateNotificationSettings(USER_ID, newConcertEmail(false));
+
+        verify(marketingConsentHistoryRepository, never()).save(any());
+    }
+
+    @Test
+    void 새_공연_알림_값을_보내지_않고_다른_알림만_바꾸면_이력이_쌓이지_않는다() {
+        when(userRepository.findById(USER_ID)).thenReturn(Optional.of(testUser()));
+        NotificationSettingsRequestDto others = new NotificationSettingsRequestDto();
+        others.setChatNotificationEmail(false);
+        others.setSetlistResultEmail(false);
+
+        userService.updateNotificationSettings(USER_ID, others);
+
+        verify(marketingConsentHistoryRepository, never()).save(any());
+    }
+
+    @Test
+    void 새_공연_알림을_받던_유저가_탈퇴하면_수신이_꺼지고_탈퇴_경로의_철회_이력이_쌓인다() {
+        User user = testUser();
+        user.updateNotificationSettings(null, null, null, true);
+        when(userRepository.findById(USER_ID)).thenReturn(Optional.of(user));
+
+        userService.withdrawUser(USER_ID);
+
+        assertThat(user.isNewConcertEmail()).isFalse();
+        MarketingConsentHistory history = savedHistories(1).get(0);
+        assertThat(history.getUserId()).isEqualTo(USER_ID);
+        assertThat(history.getConsentType()).isEqualTo(ConsentType.NEW_CONCERT_EMAIL);
+        assertThat(history.isAgreed()).isFalse();
+        assertThat(history.getSource()).isEqualTo(ConsentSource.WITHDRAWAL);
+    }
+
+    @Test
+    void 새_공연_알림을_받지_않던_유저가_탈퇴하면_이력이_쌓이지_않는다() {
+        when(userRepository.findById(USER_ID)).thenReturn(Optional.of(testUser()));
+
+        userService.withdrawUser(USER_ID);
+
+        verify(marketingConsentHistoryRepository, never()).save(any());
+    }
+
+    @Test
+    void 새_공연_알림을_받다가_탈퇴한_유저가_재가입하면_수신이_꺼진_상태로_시작한다() {
+        User user = testUser();
+        user.updateNotificationSettings(null, null, null, true);
+        when(userRepository.findById(USER_ID)).thenReturn(Optional.of(user));
+
+        userService.withdrawUser(USER_ID);
+        user.reactivate();
+
+        assertThat(user.isNewConcertEmail()).isFalse();
     }
 
     // ── withdrawUser ─────────────────────────────────────────────────────

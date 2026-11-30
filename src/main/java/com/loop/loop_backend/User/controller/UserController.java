@@ -150,7 +150,7 @@ public class UserController {
     }
 
     @PatchMapping("/me/notifications")
-    @Operation(summary = "이메일 알림 설정", description = "공연 하루전 리마인더 / 미확인 채팅 다이제스트 / 예상 셋리스트 결과 / 새 공연 알림 이메일 수신 여부를 on/off 합니다. null 필드는 변경되지 않습니다.")
+    @Operation(summary = "이메일 알림 설정", description = "공연 하루전 리마인더 / 미확인 채팅 다이제스트 / 예상 셋리스트 결과 / 새 공연 알림 이메일 수신 여부를 on/off 합니다. null 필드는 변경되지 않습니다.\n\n새 공연 알림은 광고성 정보라 값이 실제로 바뀔 때(OFF→ON 동의, ON→OFF 철회) 동의·철회 일시를 이력으로 남깁니다. 같은 값으로 다시 보내면 기록하지 않습니다.")
     @ApiResponses({
             @ApiResponse(responseCode = "200", description = "설정 변경 성공"),
             @ApiResponse(responseCode = "404", description = "사용자 없음",

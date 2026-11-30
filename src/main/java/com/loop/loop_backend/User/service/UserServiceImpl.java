@@ -13,8 +13,12 @@ import com.loop.loop_backend.Storage.dto.ImageUploadResponseDto;
 import com.loop.loop_backend.Storage.service.S3StorageService;
 import com.loop.loop_backend.TicketAlarm.repository.TicketAlarmRepository;
 import com.loop.loop_backend.User.domain.AuthProvider;
+import com.loop.loop_backend.User.domain.ConsentSource;
+import com.loop.loop_backend.User.domain.ConsentType;
+import com.loop.loop_backend.User.domain.MarketingConsentHistory;
 import com.loop.loop_backend.User.domain.Status;
 import com.loop.loop_backend.User.domain.User;
+import com.loop.loop_backend.User.repository.MarketingConsentHistoryRepository;
 import com.loop.loop_backend.User.repository.UserRepository;
 import com.loop.loop_backend.User.dto.*;
 import com.loop.loop_backend.auth.service.RefreshTokenService;
@@ -49,6 +53,7 @@ public class UserServiceImpl implements UserService {
     private final RefreshTokenService refreshTokenService;
     private final BlockRepository blockRepository;
     private final SanctionRecordRepository sanctionRecordRepository;
+    private final MarketingConsentHistoryRepository marketingConsentHistoryRepository;
 
 //    @Override
 //    @Transactional
@@ -157,8 +162,14 @@ public class UserServiceImpl implements UserService {
     @Transactional
     public UserResponseDto updateNotificationSettings(Long id, NotificationSettingsRequestDto requestDto) {
         User user = findUserOrThrow(id);
+        boolean newConcertEmailBefore = user.isNewConcertEmail();
         user.updateNotificationSettings(requestDto.getConcertReminderEmail(), requestDto.getChatNotificationEmail(),
                 requestDto.getSetlistResultEmail(), requestDto.getNewConcertEmail());
+        // 광고성 수신 동의 이력: 값이 실제로 바뀔 때만 남긴다(같은 값 재요청은 처음 동의 시각을 유지)
+        if (user.isNewConcertEmail() != newConcertEmailBefore) {
+            marketingConsentHistoryRepository.save(MarketingConsentHistory.of(
+                    id, ConsentType.NEW_CONCERT_EMAIL, user.isNewConcertEmail(), ConsentSource.SETTINGS));
+        }
         return toResponseDto(user);
     }
 
@@ -213,6 +224,11 @@ public class UserServiceImpl implements UserService {
         setlistVoteRepository.deleteAllByUser(user);
         ticketAlarmRepository.deleteAllByUser(user);
 
+        // 수신 중이던 광고성 메일은 탈퇴로 철회된다 (OFF 전환은 withdraw()에서)
+        if (user.isNewConcertEmail()) {
+            marketingConsentHistoryRepository.save(MarketingConsentHistory.of(
+                    id, ConsentType.NEW_CONCERT_EMAIL, false, ConsentSource.WITHDRAWAL));
+        }
         user.withdraw(piiPurgeAt(user, LocalDateTime.now()));
         refreshTokenService.delete(id);
     }
