@@ -34,6 +34,7 @@ import static org.assertj.core.groups.Tuple.tuple;
 // - 하루 전 메일은 예매 전날 오후 9시에 나간다 - 그 시각 실행에서 "내일 예매가 열리는 일정"이 대상이다.
 // - 30분 전 메일은 예매 시작 30분 전에 나간다 - 매분 실행에서 "정확히 30분 뒤(그 1분 안)에 열리는 일정"이 대상이다.
 // - 예매 일정 하나당 한 통. 선예매가 두 건이면 두 통이고, 켠 유형(선예매/일반예매)의 일정만 받는다.
+// - 알림 설정의 전체 예매 알림을 끄면 공연별 알림을 켜 둬도 받지 않는다. 다시 켜면 켜 둔 공연 알림을 다시 받는다.
 // - 알림을 켠 유저 중 활동 중(정지·탈퇴 아님)이고 이메일이 있는 유저만 받는다. 비공개 공연은 보내지 않는다.
 @DataJpaTest
 class TicketAlarmNotificationServiceTest {
@@ -198,6 +199,32 @@ class TicketAlarmNotificationServiceTest {
         alarm(me, concert, TicketAlarmType.PRESALE);
         alarm(noEmail, concert, TicketAlarmType.PRESALE);
         alarm(suspended, concert, TicketAlarmType.PRESALE);
+
+        assertThat(dayBefore()).extracting(Delivery::email).containsExactly("me@loop.com");
+    }
+
+    @Test
+    void 전체_예매_알림을_끄면_공연별_알림을_켜_뒀어도_받지_않는다() {
+        Concert concert = concert("YUURI LIVE", true);
+        presale(concert, TOMORROW_8PM);
+        User off = user("off", "off@loop.com");
+        off.updateNotificationSettings(false, null, null, null);
+        alarm(me, concert, TicketAlarmType.PRESALE);
+        alarm(off, concert, TicketAlarmType.PRESALE);
+
+        assertThat(dayBefore()).extracting(Delivery::email).containsExactly("me@loop.com");
+    }
+
+    @Test
+    void 전체_예매_알림을_다시_켜면_켜_둔_공연_알림을_다시_받는다() {
+        Concert concert = concert("YUURI LIVE", true);
+        presale(concert, TOMORROW_8PM);
+        alarm(me, concert, TicketAlarmType.PRESALE);
+        me.updateNotificationSettings(false, null, null, null);
+        assertThat(dayBefore()).isEmpty();
+
+        User reloaded = userRepository.findById(me.getId()).orElseThrow();
+        reloaded.updateNotificationSettings(true, null, null, null);
 
         assertThat(dayBefore()).extracting(Delivery::email).containsExactly("me@loop.com");
     }

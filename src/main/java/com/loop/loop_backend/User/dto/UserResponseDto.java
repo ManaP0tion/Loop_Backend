@@ -53,7 +53,7 @@ public class UserResponseDto {
     @Schema(description = "관심 아티스트 목록")
     private final List<ArtistSummary> favoriteArtists;
 
-    @Schema(description = "공연 하루전 리마인더 이메일 수신 여부. 현재 미사용 - 리마인더 메일은 발송하지 않는다(예매 알림으로 대체 예정)",
+    @Schema(description = "예매 알림 메일 전체 수신 여부(기본 true). false면 공연별 예매 알림을 켜 둬도 메일을 보내지 않는다(공연별 설정은 유지)",
             example = "true")
     private final boolean concertReminderEmail;
 

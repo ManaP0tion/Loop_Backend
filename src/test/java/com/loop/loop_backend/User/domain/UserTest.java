@@ -35,6 +35,24 @@ class UserTest {
     }
 
     @Test
+    void 전체_예매_알림_메일은_기본으로_켜져_있다() {
+        User user = newUser();
+
+        assertThat(user.isConcertReminderEmail()).isTrue();
+    }
+
+    @Test
+    void 탈퇴하면_전체_예매_알림이_꺼지고_재가입하면_기본값인_켜짐으로_돌아온다() {
+        User user = newUser();
+
+        user.withdraw();
+        assertThat(user.isConcertReminderEmail()).isFalse();
+
+        user.reactivate();
+        assertThat(user.isConcertReminderEmail()).isTrue();
+    }
+
+    @Test
     void 필수_약관에_모두_동의하면_agreementsCompleted가_true다() {
         User user = newUser();
 

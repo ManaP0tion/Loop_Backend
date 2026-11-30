@@ -25,10 +25,9 @@ public interface MailService {
 
     void sendNewConcertNotification(String toEmail, String recipientNickname, List<NewConcertSummary> concerts);
 
-    // 예매 일정 하나당 한 통. 정보성 메일이라 수신거부 링크는 넣지 않아 unsubscribeUrl은 쓰지 않는다
-    // (예매 알림 스케줄러 브랜치가 이 시그니처로 부르고 있어, 머지 후 파라미터를 지운다)
+    // 예매 일정 하나당 한 통. 정보성 메일이라 수신거부 링크 없이 끄는 곳(공연 페이지·알림 설정)만 안내한다
     void sendTicketAlarmNotification(String toEmail, String recipientNickname, TicketAlarmMail mail,
-                                     TicketAlarmTiming timing, String unsubscribeUrl);
+                                     TicketAlarmTiming timing);
 
     // 관리자 콘솔 테스트용: 타입별 샘플 데이터로 지정 주소에 발송
     void sendTest(com.loop.loop_backend.Mail.domain.MailType type, String toEmail);

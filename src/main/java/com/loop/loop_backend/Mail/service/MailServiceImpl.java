@@ -212,7 +212,7 @@ public class MailServiceImpl implements MailService {
     // 하루 전·30분 전 메일은 템플릿 하나에 문구만 다르게 넣는다
     @Override
     public void sendTicketAlarmNotification(String toEmail, String recipientNickname, TicketAlarmMail mail,
-                                            TicketAlarmTiming timing, String unsubscribeUrl) {
+                                            TicketAlarmTiming timing) {
         if (toEmail == null || toEmail.isBlank()) {
             return;
         }
@@ -268,7 +268,7 @@ public class MailServiceImpl implements MailService {
                             "2026.12.24", "테스트 공연장", List.of(
                             new TicketVendorInfo("NOL 티켓", frontendUrl),
                             new TicketVendorInfo("공식 팬클럽 안내", null))),
-                    TicketAlarmTiming.DAY_BEFORE, frontendUrl + "/settings/notifications");
+                    TicketAlarmTiming.DAY_BEFORE);
         }
     }
 }

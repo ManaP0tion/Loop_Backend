@@ -22,7 +22,6 @@ import static org.mockito.Mockito.when;
 // 예매 알림 발송 요구사항:
 // - 하루 전 실행은 하루 전 문구(DAY_BEFORE), 30분 전 실행은 30분 전 문구(SOON)로 대상마다 한 통씩 보낸다.
 // - 한 명에게 발송이 실패해도 나머지에게는 보낸다.
-// - 수신거부 방식이 정해지기 전이라 수신거부 링크는 넣지 않는다.
 class TicketAlarmNotificationSchedulerTest {
 
     private static final LocalDate TODAY = LocalDate.of(2026, 12, 1);
@@ -49,8 +48,8 @@ class TicketAlarmNotificationSchedulerTest {
 
         scheduler.notifyDayBefore(TODAY);
 
-        verify(mailService).sendTicketAlarmNotification("a@loop.com", "에이", mail, TicketAlarmTiming.DAY_BEFORE, null);
-        verify(mailService).sendTicketAlarmNotification("b@loop.com", "비", mail, TicketAlarmTiming.DAY_BEFORE, null);
+        verify(mailService).sendTicketAlarmNotification("a@loop.com", "에이", mail, TicketAlarmTiming.DAY_BEFORE);
+        verify(mailService).sendTicketAlarmNotification("b@loop.com", "비", mail, TicketAlarmTiming.DAY_BEFORE);
     }
 
     @Test
@@ -59,7 +58,7 @@ class TicketAlarmNotificationSchedulerTest {
 
         scheduler.notifySoon(NOW);
 
-        verify(mailService).sendTicketAlarmNotification("a@loop.com", "에이", mail, TicketAlarmTiming.SOON, null);
+        verify(mailService).sendTicketAlarmNotification("a@loop.com", "에이", mail, TicketAlarmTiming.SOON);
     }
 
     @Test
@@ -68,7 +67,7 @@ class TicketAlarmNotificationSchedulerTest {
 
         scheduler.notifySoon(NOW);
 
-        verify(mailService, never()).sendTicketAlarmNotification(any(), any(), any(), any(), any());
+        verify(mailService, never()).sendTicketAlarmNotification(any(), any(), any(), any());
     }
 
     @Test
@@ -76,10 +75,10 @@ class TicketAlarmNotificationSchedulerTest {
         when(service.dayBeforeTargets(TODAY)).thenReturn(List.of(
                 new Delivery("a@loop.com", "에이", mail), new Delivery("b@loop.com", "비", mail)));
         doThrow(new RuntimeException("template error")).when(mailService)
-                .sendTicketAlarmNotification("a@loop.com", "에이", mail, TicketAlarmTiming.DAY_BEFORE, null);
+                .sendTicketAlarmNotification("a@loop.com", "에이", mail, TicketAlarmTiming.DAY_BEFORE);
 
         scheduler.notifyDayBefore(TODAY);
 
-        verify(mailService).sendTicketAlarmNotification("b@loop.com", "비", mail, TicketAlarmTiming.DAY_BEFORE, null);
+        verify(mailService).sendTicketAlarmNotification("b@loop.com", "비", mail, TicketAlarmTiming.DAY_BEFORE);
     }
 }
