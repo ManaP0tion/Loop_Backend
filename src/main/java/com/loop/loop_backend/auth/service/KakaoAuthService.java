@@ -80,9 +80,12 @@ public class KakaoAuthService {
                 .orElseGet(() -> registerKakaoUser(userInfo));
 
         // 3-1. 탈퇴 계정으로 재가입하는 경우: 잔존 데이터는 이미 탈퇴 시점(withdrawUser)에 정리됐으므로 계정만 되살린다.
-        // 차단(Block)은 탈퇴/재가입과 무관하게 유지된다.
+        // 개인정보 보관기간(pii_purge_at) 중이라 카카오 회원번호가 남아 있을 때만 여기로 온다 - 차단(Block)·정지가 그대로 이어진다.
+        // 정지가 안 끝났으면 SUSPENDED로 되살아나 아래 정지 검사에서 막히고, 예외로 롤백돼 탈퇴 상태로 남는다.
         if (user.getStatus() == Status.WITHDRAWN) {
-            user.reactivate();
+            boolean emailTaken = user.getEmail() != null && userRepository.existsByEmailAndIdNotAndStatusNot(
+                    user.getEmail(), user.getId(), Status.WITHDRAWN);
+            user.reactivate(emailTaken);
         }
 
         // 3-2. 첫 로그인·재가입처럼 닉네임·이메일이 비어 있으면 채운다 (이미 있는 값은 건드리지 않는다)
@@ -193,7 +196,7 @@ public class KakaoAuthService {
             user.assignNickname(nicknameGenerator.generateUnique());
         }
         String email = userInfo.getVerifiedEmail();
-        if (email != null && user.getEmail() == null && !userRepository.existsByEmail(email)) {
+        if (email != null && user.getEmail() == null && !userRepository.existsByEmailAndStatusNot(email, Status.WITHDRAWN)) {
             user.linkKakaoEmail(email);
         }
     }

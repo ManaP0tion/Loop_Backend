@@ -2,6 +2,7 @@ package com.loop.loop_backend.CompanionHeart.repository;
 
 import com.loop.loop_backend.CompanionHeart.domain.CompanionHeart;
 import com.loop.loop_backend.User.domain.User;
+import org.springframework.data.jpa.repository.EntityGraph;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
@@ -13,6 +14,8 @@ import java.util.Set;
 public interface CompanionHeartRepository extends JpaRepository<CompanionHeart, Long> {
 
     // 하트 탭 메인화면: 콘서트별로 묶기 위해 전체를 최근 하트순으로 조회
+    // 공연장 이름(linkedVenue)을 공연마다 따로 읽지 않도록 함께 가져온다
+    @EntityGraph(attributePaths = {"companionPost.concert.linkedVenue"})
     List<CompanionHeart> findAllByUser_IdOrderByCreatedAtDesc(Long userId);
 
     // 하트 탭 상세화면: 특정 콘서트에서 내가 하트한 것만 최근 하트순으로 조회 (day별로 묶어도 day 안은 최근 하트순)

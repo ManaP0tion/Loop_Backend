@@ -1,6 +1,7 @@
 package com.loop.loop_backend.Song.Service;
 
 import com.loop.loop_backend.Artist.domain.Artist;
+import com.loop.loop_backend.Artist.domain.Nationality;
 import com.loop.loop_backend.Artist.repository.ArtistRepository;
 import com.loop.loop_backend.Song.DTO.CsvImportResult;
 import com.loop.loop_backend.Song.DTO.SongFetchResult;
@@ -121,6 +122,24 @@ class SongServiceTest {
     }
 
     @Test
+    @DisplayName("국내 아티스트는 KR 스토어 곡명을 원문으로, US 스토어 곡명을 로마자로 저장한다")
+    void fetchSongs_KoreanArtist_UsesKrStoreAsOriginal() {
+        // given
+        Artist artist = artistRepository.save(Artist.builder().name("IU").nationality(Nationality.KR).build());
+        artist.linkItunes(200L, "https://music.apple.com/kr/artist/200", "IU");
+        given(itunesClient.fetchTracks(eq(200L), eq(ItunesClient.COUNTRY_KR))).willReturn(List.of(track(1L, "밤편지", null)));
+        given(itunesClient.fetchTracks(eq(200L), eq(ItunesClient.COUNTRY_US))).willReturn(List.of(track(1L, "Through the Night", null)));
+
+        // when
+        songService.fetchSongs(artist.getId());
+
+        // then
+        SongResponse song = songService.getSongs(artist.getId()).get(0);
+        assertThat(song.titleOriginal()).isEqualTo("밤편지");
+        assertThat(song.titleRomanized()).isEqualTo("Through the Night");
+    }
+
+    @Test
     void 재불러오기시_수동추가곡과_sortOrder가_겹치지_않는다() {
         Artist artist = artistRepository.save(Artist.builder().name("YOASOBI").build());
         artist.linkItunes(100L, "https://music.apple.com/jp/artist/100", "YOASOBI");
@@ -216,5 +235,51 @@ class SongServiceTest {
                         new ByteArrayInputStream(otherArtistCsv.getBytes(StandardCharsets.UTF_8)), true))
                 .isInstanceOf(com.loop.loop_backend.common.exception.BusinessException.class);
         assertThat(songService.getSongs(artist.getId())).hasSize(1);
+    }
+
+    @Test
+    @DisplayName("대표 버전이 바뀌어 곡명으로 매칭된 곡은 trackId가 갱신되고, 삭제 후 재불러오기에서 되살아나지 않는다")
+    void fetchSongs_WhenMatchedByTitleThenDeleted_DoesNotRecreate() {
+        // given: 싱글 버전(1)으로 불러온 뒤 대표 버전이 앨범 버전(9)으로 바뀜
+        Artist artist = artistRepository.save(Artist.builder().name("YOASOBI").build());
+        artist.linkItunes(100L, "https://music.apple.com/jp/artist/100", "YOASOBI");
+        given(itunesClient.fetchTracks(eq(100L), eq(ItunesClient.COUNTRY_JP))).willReturn(List.of(track(1L, "夜に駆ける", null)));
+        songService.fetchSongs(artist.getId());
+        given(itunesClient.fetchTracks(eq(100L), eq(ItunesClient.COUNTRY_JP))).willReturn(List.of(track(9L, "夜に駆ける", null)));
+        songService.fetchSongs(artist.getId());
+        SongResponse song = songService.getSongs(artist.getId()).get(0);
+        assertThat(song.trackId()).isEqualTo(9L);
+
+        // when
+        songService.deleteSong(song.id());
+        em.flush();
+        em.clear();
+        SongFetchResult result = songService.fetchSongs(artist.getId());
+
+        // then
+        assertThat(result).isEqualTo(new SongFetchResult(0, 0, 1, 0));
+        assertThat(songService.getSongs(artist.getId())).isEmpty();
+    }
+
+    @Test
+    @DisplayName("trackId 없이 삭제된 곡(수동 추가 곡 등)과 원문 제목이 같은 iTunes 곡은 재불러오기에서 되살아나지 않는다")
+    void fetchSongs_WhenDeletedSongHasSameTitle_SkipsTrack() {
+        // given: 수동 추가 곡을 삭제 (trackId 없음)
+        Artist artist = artistRepository.save(Artist.builder().name("YOASOBI").build());
+        artist.linkItunes(100L, "https://music.apple.com/jp/artist/100", "YOASOBI");
+        Long manual = songService.createSong(artist.getId(),
+                new com.loop.loop_backend.Song.DTO.SongCreateRequest("群青", null, null, null)).id();
+        songService.deleteSong(manual);
+        em.flush();
+        em.clear();
+        given(itunesClient.fetchTracks(eq(100L), eq(ItunesClient.COUNTRY_JP))).willReturn(List.of(
+                track(2L, "群青", null), track(3L, "アイドル", null)));
+
+        // when
+        SongFetchResult result = songService.fetchSongs(artist.getId());
+
+        // then
+        assertThat(result).isEqualTo(new SongFetchResult(1, 0, 1, 0));
+        assertThat(songService.getSongs(artist.getId())).extracting(SongResponse::titleOriginal).containsExactly("アイドル");
     }
 }

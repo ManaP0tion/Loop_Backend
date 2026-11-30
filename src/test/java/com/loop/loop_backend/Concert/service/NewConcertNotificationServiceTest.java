@@ -193,8 +193,8 @@ class NewConcertNotificationServiceTest {
         user("이메일없음", null, true);
         User suspended = user("정지", "suspended@loop.com", true);
         suspended.suspend(null);
-        User terminated = user("강제탈퇴", "terminated@loop.com", true);
-        terminated.terminate();
+        User withdrawn = user("탈퇴", "withdrawn@loop.com", true); // 개인정보 보관기간에 남겨 둔 이메일
+        withdrawn.withdraw(java.time.LocalDateTime.now().plusDays(30));
         em.flush();
         em.clear();
 

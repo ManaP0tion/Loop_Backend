@@ -76,10 +76,11 @@ public class User {
     @Column(name = "blocked_user_id")
     private Long blockedUserId;
 
-    // 가입 시점엔 이메일이 없어서(온보딩에 이메일 입력이 없음) 기본 OFF - 이메일 등록 후 알림 설정에서 직접 켜야 함
-    // 현재 미사용: 동행 기반 공연 리마인더 메일을 없앴다. 예매 알림 작업에서 재활용할지 정할 때까지 설정값만 남긴다
-    @Column(name = "concert_reminder_email", nullable = false)
-    private boolean concertReminderEmail = false;
+    // 예매 알림 메일 전체 on/off. 꺼져 있으면 공연별 예매 알림(TicketAlarm)을 켜 둬도 보내지 않는다(공연별 설정은 그대로 남는다).
+    // 공연별 알림을 켜는 것 자체가 신청이라 기본 ON. 이름은 예전 동행 기반 공연 리마인더 설정을 재활용해서 남았다
+    // columnDefinition: 기존 행이 있는 테이블에 컬럼을 추가할 때 true로 채우려고(ddl-auto update)
+    @Column(name = "concert_reminder_email", nullable = false, columnDefinition = "boolean default true")
+    private boolean concertReminderEmail = true;
 
     // 미확인 채팅 알림 메일. 기본 ON - 서비스 알림이라 처음부터 받게 한다.
     // 이메일이 없으면 발송 대상에서 빠지므로(findDailyUnreadDigest) 이메일을 등록한 뒤부터 실제로 받는다
@@ -97,8 +98,8 @@ public class User {
     private boolean newConcertEmail = false;
 
     // 약관 동의 (첫 로그인 시 저장) - 나이/이용약관/개인정보 수집은 필수, 프로필 정보 수집은 선택
-    @Column(name = "age19_agreed", nullable = false)
-    private boolean age19Agreed;
+    @Column(name = "age14_agreed", nullable = false)
+    private boolean age14Agreed;
     @Column(name = "terms_agreed", nullable = false)
     private boolean termsAgreed;
     @Column(name = "privacy_agreed", nullable = false)
@@ -112,6 +113,16 @@ public class User {
 
     @Column(name = "agreed_at")
     private LocalDateTime agreedAt;
+
+    // 탈퇴 후 카카오 회원번호(providerId)·이메일을 지울 시각. 차단·제재 이력 때문에 개인정보 보관기간이 있을 때만 값이 있다(개인정보 처리방침).
+    // WithdrawnPiiPurgeScheduler가 이 시각이 지나면 지운다
+    @Column(name = "pii_purge_at")
+    private LocalDateTime piiPurgeAt;
+
+    // 정지 중에 탈퇴했는지. 개인정보 보관기간 안에 재가입하면 정지를 이어 간다(suspendedUntil은 탈퇴 때 남겨 둔다)
+    // columnDefinition: 기존 행이 있는 테이블에 컬럼을 추가할 때 false로 채우려고(ddl-auto update)
+    @Column(name = "suspended_on_withdraw", nullable = false, columnDefinition = "boolean default false")
+    private boolean suspendedOnWithdraw = false;
 
     @CreationTimestamp
     @Column(name = "created_at", nullable = false, updatable = false)
@@ -174,13 +185,13 @@ public class User {
         return email != null;
     }
 
-    // 필수 항목(age19/terms/privacy) 검증은 서비스 계층에서 하고, 여기선 값 반영만 한다
-    public void agreeToTerms(boolean age19Agreed, boolean termsAgreed, boolean privacyAgreed, boolean profileInfoAgreed) {
-        this.age19Agreed = age19Agreed;
+    // 필수 항목(age14/terms/privacy) 검증은 서비스 계층에서 하고, 여기선 값 반영만 한다
+    public void agreeToTerms(boolean age14Agreed, boolean termsAgreed, boolean privacyAgreed, boolean profileInfoAgreed) {
+        this.age14Agreed = age14Agreed;
         this.termsAgreed = termsAgreed;
         this.privacyAgreed = privacyAgreed;
         this.profileInfoAgreed = profileInfoAgreed;
-        this.agreementsCompleted = age19Agreed && termsAgreed && privacyAgreed;
+        this.agreementsCompleted = age14Agreed && termsAgreed && privacyAgreed;
         this.agreedAt = LocalDateTime.now();
     }
 
@@ -204,10 +215,28 @@ public class User {
                 : null;
     }
 
-    // 차단/제재 이력, 재가입 매칭에 쓰이는 authProvider/providerId는 남기고 나머지 개인정보는 즉시 삭제.
+    /** 개인정보 보관 사유가 없는 탈퇴 - 카카오 회원번호·이메일까지 즉시 삭제 */
     public void withdraw() {
+        withdraw(null);
+    }
+
+    /**
+     * 탈퇴. piiPurgeAt이 null이면 카카오 회원번호·이메일을 즉시 지우고, 아니면 그때까지 남긴다
+     * (개인정보 보관기간 안에 재가입하면 같은 계정으로 연결돼 차단·제재가 이어진다). 나머지 개인정보는 즉시 삭제.
+     */
+    public void withdraw(LocalDateTime piiPurgeAt) {
+        this.suspendedOnWithdraw = this.status == Status.SUSPENDED;
         this.status = Status.WITHDRAWN;
-        this.email = null;
+        this.piiPurgeAt = piiPurgeAt;
+        if (piiPurgeAt == null) {
+            this.providerId = null;
+            this.email = null;
+        }
+        // 개인정보 보관기간에 남겨 둔 이메일로 메일이 가지 않게 알림을 모두 끈다(재가입하면 기본값으로 되돌린다)
+        this.concertReminderEmail = false;
+        this.chatNotificationEmail = false;
+        this.setlistResultEmail = false;
+        this.newConcertEmail = false;
         this.nickname = null;
         this.birthDate = null;
         this.gender = null;
@@ -216,14 +245,32 @@ public class User {
         this.password = null;
     }
 
-    // 탈퇴 계정 재가입: 같은 계정을 살리되 온보딩부터 새로 하도록 초기화 (약관 동의도 다시 받아야 함)
     public void reactivate() {
-        this.status = Status.ACTIVE;
+        reactivate(false);
+    }
+
+    /**
+     * 탈퇴 계정 재가입: 같은 계정을 살리되 온보딩부터 새로 하도록 초기화 (약관 동의도 다시 받아야 함).
+     * 정지 중에 탈퇴했고 정지가 아직 안 끝났으면(영구 포함) 정지 상태로 되돌린다.
+     * emailTakenByOther: 개인정보 보관기간 중에 다른 계정이 같은 이메일을 인증했으면 그쪽이 우선 - 이쪽은 이메일을 다시 인증한다
+     */
+    public void reactivate(boolean emailTakenByOther) {
+        boolean stillSuspended = suspendedOnWithdraw
+                && (suspendedUntil == null || suspendedUntil.isAfter(LocalDateTime.now()));
+        this.status = stillSuspended ? Status.SUSPENDED : Status.ACTIVE;
+        if (!stillSuspended) this.suspendedUntil = null;
+        this.suspendedOnWithdraw = false;
+        this.piiPurgeAt = null;
+        if (emailTakenByOther) this.email = null;
+        this.concertReminderEmail = true;
+        this.chatNotificationEmail = true;
+        this.setlistResultEmail = true;
+        this.newConcertEmail = false;
         this.onboardingCompleted = false;
         this.nickname = null;
         this.birthDate = null;
         this.gender = null;
-        this.age19Agreed = false;
+        this.age14Agreed = false;
         this.termsAgreed = false;
         this.privacyAgreed = false;
         this.profileInfoAgreed = false;
@@ -253,10 +300,6 @@ public class User {
     // suspendedUntil 지났으면 true. null(영구) 이면 false.
     public boolean isSuspensionExpired() {
         return status == Status.SUSPENDED && suspendedUntil != null && suspendedUntil.isBefore(LocalDateTime.now());
-    }
-
-    public void terminate() {
-        this.status = Status.WITHDRAWN;
     }
 
     public void changeRole(Role role) {

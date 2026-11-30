@@ -30,7 +30,7 @@ public class HeartedConcertSummaryDto {
     @Schema(description = "콘서트 종료일")
     private final LocalDate endDate;
 
-    @Schema(description = "공연 장소", example = "잠실종합운동장")
+    @Schema(description = "공연 장소. 관리자가 연결한 공연장 이름, 연결 전이면 KOPIS 장소명", example = "잠실종합운동장")
     private final String venue;
 
     @Schema(description = "이 콘서트에서 내가 하트한 프로필 총 개수", example = "5")
@@ -39,7 +39,7 @@ public class HeartedConcertSummaryDto {
     @Schema(description = "최근 하트한 순 미리보기 (최대 2개, 목록 조회와 동일한 동행 프로필 정보)")
     private final List<CompanionResponseDto> companions;
 
-    @Schema(description = "동행 기능 상태. CLOSED면 섹션을 맨 아래로 내리고 프로필 대신 종료 안내를 보여준다" +
+    @Schema(description = "동행 기능 상태. CLOSED면 프로필 대신 종료 안내를 보여준다 - 목록에서는 서버가 맨 아래로 정렬해 내려준다" +
             "(비공개 공연도 열린 적이 있으면 CLOSED)", example = "OPEN")
     private final CompanionStatus companionStatus;
 

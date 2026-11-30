@@ -1,18 +1,24 @@
 package com.loop.loop_backend.User.service;
 
+import com.loop.loop_backend.Block.repository.BlockRepository;
 import com.loop.loop_backend.Chat.service.ChatService;
 import com.loop.loop_backend.CompanionHeart.repository.CompanionHeartRepository;
 import com.loop.loop_backend.CompanionPost.repository.CompanionPostRepository;
 import com.loop.loop_backend.ConcertScrap.repository.ConcertScrapRepository;
 import com.loop.loop_backend.FavoriteArtist.repository.FavoriteArtistRepository;
 import com.loop.loop_backend.HashTag.repository.UserHashtagRepository;
+import com.loop.loop_backend.Report.repository.SanctionRecordRepository;
 import com.loop.loop_backend.Setlist.repository.SetlistVoteRepository;
 import com.loop.loop_backend.Storage.dto.ImageUploadResponseDto;
 import com.loop.loop_backend.Storage.service.S3StorageService;
 import com.loop.loop_backend.TicketAlarm.repository.TicketAlarmRepository;
 import com.loop.loop_backend.User.domain.AuthProvider;
+import com.loop.loop_backend.User.domain.ConsentSource;
+import com.loop.loop_backend.User.domain.ConsentType;
+import com.loop.loop_backend.User.domain.MarketingConsentHistory;
 import com.loop.loop_backend.User.domain.Status;
 import com.loop.loop_backend.User.domain.User;
+import com.loop.loop_backend.User.repository.MarketingConsentHistoryRepository;
 import com.loop.loop_backend.User.repository.UserRepository;
 import com.loop.loop_backend.User.dto.*;
 import com.loop.loop_backend.auth.service.RefreshTokenService;
@@ -24,6 +30,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.multipart.MultipartFile;
 
+import java.time.LocalDateTime;
 import java.util.List;
 import java.util.stream.Collectors;
 
@@ -44,6 +51,9 @@ public class UserServiceImpl implements UserService {
     private final S3StorageService s3StorageService;
     private final ChatService chatService;
     private final RefreshTokenService refreshTokenService;
+    private final BlockRepository blockRepository;
+    private final SanctionRecordRepository sanctionRecordRepository;
+    private final MarketingConsentHistoryRepository marketingConsentHistoryRepository;
 
 //    @Override
 //    @Transactional
@@ -123,11 +133,11 @@ public class UserServiceImpl implements UserService {
     public UserResponseDto agreeToTerms(Long id, TermsAgreementRequestDto requestDto) {
         User user = findUserOrThrow(id);
 
-        if (!requestDto.isAge19Agreed() || !requestDto.isTermsAgreed() || !requestDto.isPrivacyAgreed()) {
+        if (!requestDto.isAge14Agreed() || !requestDto.isTermsAgreed() || !requestDto.isPrivacyAgreed()) {
             throw new BusinessException(ErrorCode.AGREEMENT_REQUIRED);
         }
 
-        user.agreeToTerms(requestDto.isAge19Agreed(), requestDto.isTermsAgreed(),
+        user.agreeToTerms(requestDto.isAge14Agreed(), requestDto.isTermsAgreed(),
                 requestDto.isPrivacyAgreed(), requestDto.isProfileInfoAgreed());
         return toResponseDto(user);
     }
@@ -152,8 +162,14 @@ public class UserServiceImpl implements UserService {
     @Transactional
     public UserResponseDto updateNotificationSettings(Long id, NotificationSettingsRequestDto requestDto) {
         User user = findUserOrThrow(id);
+        boolean newConcertEmailBefore = user.isNewConcertEmail();
         user.updateNotificationSettings(requestDto.getConcertReminderEmail(), requestDto.getChatNotificationEmail(),
                 requestDto.getSetlistResultEmail(), requestDto.getNewConcertEmail());
+        // 광고성 수신 동의 이력: 값이 실제로 바뀔 때만 남긴다(같은 값 재요청은 처음 동의 시각을 유지)
+        if (user.isNewConcertEmail() != newConcertEmailBefore) {
+            marketingConsentHistoryRepository.save(MarketingConsentHistory.of(
+                    id, ConsentType.NEW_CONCERT_EMAIL, user.isNewConcertEmail(), ConsentSource.SETTINGS));
+        }
         return toResponseDto(user);
     }
 
@@ -208,8 +224,32 @@ public class UserServiceImpl implements UserService {
         setlistVoteRepository.deleteAllByUser(user);
         ticketAlarmRepository.deleteAllByUser(user);
 
-        user.withdraw();
+        // 수신 중이던 광고성 메일은 탈퇴로 철회된다 (OFF 전환은 withdraw()에서)
+        if (user.isNewConcertEmail()) {
+            marketingConsentHistoryRepository.save(MarketingConsentHistory.of(
+                    id, ConsentType.NEW_CONCERT_EMAIL, false, ConsentSource.WITHDRAWAL));
+        }
+        user.withdraw(piiPurgeAt(user, LocalDateTime.now()));
         refreshTokenService.delete(id);
+    }
+
+    /**
+     * 탈퇴 후 카카오 회원번호·이메일의 개인정보 보관기간 (개인정보 처리방침). 기산점은 탈퇴일, 사유가 여럿이면 가장 늦은 날.
+     * 차단당한 이력 30일, 제재 이력 1년, 영구정지 5년, 정지 중이면 최소 정지 만료일까지. 사유가 없으면 null(즉시 삭제).
+     */
+    private LocalDateTime piiPurgeAt(User user, LocalDateTime now) {
+        LocalDateTime purgeAt = null;
+        if (blockRepository.existsByBlocked_Id(user.getId())) purgeAt = later(purgeAt, now.plusDays(30));
+        if (sanctionRecordRepository.existsByTargetUser_Id(user.getId())) purgeAt = later(purgeAt, now.plusYears(1));
+        if (user.getStatus() == Status.SUSPENDED) {
+            LocalDateTime until = user.getSuspendedUntil();
+            purgeAt = later(purgeAt, until == null ? now.plusYears(5) : until);
+        }
+        return purgeAt;
+    }
+
+    private static LocalDateTime later(LocalDateTime a, LocalDateTime b) {
+        return a == null || b.isAfter(a) ? b : a;
     }
 
     private User findUserOrThrow(Long id) {

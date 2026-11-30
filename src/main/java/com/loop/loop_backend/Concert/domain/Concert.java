@@ -250,6 +250,14 @@ public class Concert {
         this.linkedVenue = venue;
     }
 
+    /**
+     * 화면에 보여줄 공연장 이름. 관리자가 연결한 공연장이 있으면 그 이름(관리자 페이지와 같은 값),
+     * 없으면 KOPIS에서 받은 venue 문자열을 쓴다 - 연결 후에도 venue 문자열은 KOPIS 원본 그대로 남아 있어서.
+     */
+    public String venueName() {
+        return linkedVenue != null ? linkedVenue.getName() : venue;
+    }
+
     /** 아티스트는 내한 공연에만 둔다(페스티벌은 라인업으로 따로 관리). 지금은 1명, null이면 비움. */
     public void changeArtist(Artist artist) {
         if (artist != null && isFestival()) {

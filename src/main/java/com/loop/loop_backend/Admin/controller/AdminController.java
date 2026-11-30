@@ -45,6 +45,7 @@ import com.loop.loop_backend.User.domain.Role;
 import com.loop.loop_backend.User.domain.Status;
 import com.loop.loop_backend.User.domain.User;
 import com.loop.loop_backend.User.repository.UserRepository;
+import com.loop.loop_backend.User.service.UserService;
 import com.loop.loop_backend.common.exception.BusinessException;
 import com.loop.loop_backend.common.exception.CommonResponse;
 import com.loop.loop_backend.common.exception.ErrorCode;
@@ -98,6 +99,7 @@ import java.util.Map;
 public class AdminController {
 
     private final UserRepository userRepository;
+    private final UserService userService;
     private final ReportRepository reportRepository;
     // 사용자가 "내 제재 이력"(GET /api/users/me/reports/sanctions)에서 조회할 수 있도록,
     // 정지 조치를 적용할 때마다(신고 처리든 아래 직접 정지든) 이곳에도 기록을 남긴다.
@@ -215,8 +217,9 @@ public class AdminController {
     @Transactional
     public ResponseEntity<CommonResponse<UserRow>> terminate(
             @AuthenticationPrincipal Long adminId, HttpServletRequest req, @PathVariable Long id) {
+        // 해지도 탈퇴와 같은 규칙으로 개인정보를 지운다(개인정보 보관기간 포함 - UserServiceImpl.withdrawUser)
+        userService.withdrawUser(id);
         User u = userRepository.findById(id).orElseThrow(() -> new BusinessException(ErrorCode.USER_NOT_FOUND));
-        u.terminate();
         accessLog.log(adminId, req, "TERMINATE_USER", "USER", id, "계정 해지");
         return ResponseEntity.ok(CommonResponse.success(UserRow.of(u)));
     }
@@ -267,6 +270,7 @@ public class AdminController {
         User target = r.getTargetUser();
         switch (body.action()) {
             case SUSPEND_30D -> applySuspension(target, LocalDateTime.now().plusDays(30), body.note(), r);
+            case SUSPEND_1Y -> applySuspension(target, LocalDateTime.now().plusDays(365), body.note(), r);
             case PERMANENT -> applySuspension(target, null, body.note(), r);
             case NONE -> { /* no user side effect */ }
         }
@@ -493,7 +497,7 @@ public class AdminController {
     // 없는 id·같은 이름이 여럿인 name·잘못된 값(링크 URL·국적·길이) 행은 건너뛰고 행 번호로 알려준다.
     @PostMapping(value = "/artists/links/csv", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
     @Operation(summary = "아티스트 CSV 업로드",
-            description = "UTF-8(BOM 허용). 헤더: id, name, baseName, nameKo, nameAlias, imageUrl, nationality(JP/KR), instagramUrl, xUrl, homepageUrl. "
+            description = "UTF-8(BOM 허용). 헤더: id, name, baseName, nameKo, nameAlias, imageUrl, nationality(JP/KR/OVERSEAS), instagramUrl, xUrl, homepageUrl. "
                     + "id가 비면 name으로 매칭하고, 없는 name이면 새 아티스트로 등록(자동 수집 꺼짐). 빈 칸은 기존 값 유지. "
                     + "같은 이름 아티스트가 DB에 여럿이면 그 행은 실패(id로 지정). 링크는 http/https만, imageUrl은 500자까지")
     @Transactional
@@ -900,7 +904,7 @@ public class AdminController {
     // PUT이라 공식 링크(instagramUrl·xUrl·homepageUrl)도 통째로 교체된다 - 보내지 않으면 비워진다. http/https 주소만(아니면 400).
     public record ArtistReq(String name, String baseName, String nameKo, String nameAlias,
                             String imageUrl,
-                            @Schema(description = "국적(JP 일본, KR 국내). 비우거나 보내지 않으면 null(PUT이라 기존 값도 지워진다)",
+                            @Schema(description = "국적(JP 일본, KR 국내, OVERSEAS 해외). 비우거나 보내지 않으면 null(PUT이라 기존 값도 지워진다)",
                                     example = "JP", types = {"string", "null"})
                             Nationality nationality,
                             @Schema(description = "공식 인스타그램 URL. 비우거나 보내지 않으면 삭제",

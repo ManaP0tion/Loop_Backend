@@ -1,6 +1,7 @@
 package com.loop.loop_backend.CompanionHeart.controller;
 
 import com.loop.loop_backend.CompanionHeart.dto.HeartedConcertDetailDto;
+import com.loop.loop_backend.CompanionHeart.dto.HeartedConcertListDto;
 import com.loop.loop_backend.CompanionHeart.dto.HeartedConcertSummaryDto;
 import com.loop.loop_backend.CompanionHeart.service.CompanionHeartService;
 import com.loop.loop_backend.Concert.domain.CompanionStatus;
@@ -85,18 +86,47 @@ class CompanionHeartControllerTest {
     // ── GET /me/hearts ───────────────────────────────────────────────────
 
     @Test
-    void 하트탭_메인_조회시_200과_콘서트별_요약을_반환한다() throws Exception {
-        when(companionHeartService.getMyHeartedConcerts(USER_ID)).thenReturn(List.of(
+    void 하트탭_메인_조회시_200과_전체_공연_수_콘서트별_요약을_반환한다() throws Exception {
+        when(companionHeartService.getMyHeartedConcerts(USER_ID, null)).thenReturn(new HeartedConcertListDto(1, List.of(
                 new HeartedConcertSummaryDto(1L, "콘서트1", 5L, "아이유", null, null, "잠실종합운동장", 3, List.of(),
                         CompanionStatus.CLOSED)
-        ));
+        )));
 
         mockMvc.perform(get("/api/companions/me/hearts"))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$.data.length()").value(1))
-                .andExpect(jsonPath("$.data[0].concertTitle").value("콘서트1"))
-                .andExpect(jsonPath("$.data[0].venue").value("잠실종합운동장"))
-                .andExpect(jsonPath("$.data[0].companionStatus").value("CLOSED"));
+                .andExpect(jsonPath("$.data.totalCount").value(1))
+                .andExpect(jsonPath("$.data.concerts.length()").value(1))
+                .andExpect(jsonPath("$.data.concerts[0].concertTitle").value("콘서트1"))
+                .andExpect(jsonPath("$.data.concerts[0].venue").value("잠실종합운동장"))
+                .andExpect(jsonPath("$.data.concerts[0].companionStatus").value("CLOSED"));
+    }
+
+    @Test
+    void 하트탭_메인_조회에_size를_주면_서비스에_그대로_넘긴다() throws Exception {
+        when(companionHeartService.getMyHeartedConcerts(USER_ID, 3)).thenReturn(new HeartedConcertListDto(7, List.of()));
+
+        mockMvc.perform(get("/api/companions/me/hearts").param("size", "3"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.totalCount").value(7));
+
+        verify(companionHeartService).getMyHeartedConcerts(USER_ID, 3);
+    }
+
+    @Test
+    void 하트탭_메인_조회에_size가_1보다_작으면_400을_반환한다() throws Exception {
+        when(companionHeartService.getMyHeartedConcerts(USER_ID, 0))
+                .thenThrow(new IllegalArgumentException("size는 1 이상이어야 한다"));
+
+        mockMvc.perform(get("/api/companions/me/hearts").param("size", "0"))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value(400));
+    }
+
+    @Test
+    void 하트탭_메인_조회에_size가_숫자가_아니면_400을_반환한다() throws Exception {
+        mockMvc.perform(get("/api/companions/me/hearts").param("size", "abc"))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value(400));
     }
 
     // ── GET /me/hearts/{concertId} ───────────────────────────────────────

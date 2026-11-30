@@ -10,6 +10,8 @@ import com.loop.loop_backend.auth.dto.KakaoLoginResult;
 import com.loop.loop_backend.auth.dto.KakaoTokenResponseDto;
 import com.loop.loop_backend.auth.dto.KakaoUserInfoDto;
 import com.loop.loop_backend.auth.dto.TokenResponseDto;
+import com.loop.loop_backend.common.exception.BusinessException;
+import com.loop.loop_backend.common.exception.ErrorCode;
 import com.loop.loop_backend.common.jwt.JwtTokenProvider;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -26,9 +28,11 @@ import org.springframework.http.ResponseEntity;
 import org.springframework.test.util.ReflectionTestUtils;
 import org.springframework.web.client.RestTemplate;
 
+import java.time.LocalDateTime;
 import java.util.Optional;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.never;
@@ -123,6 +127,58 @@ class KakaoAuthServiceTest {
         // 새 계정을 만들지 않고 같은 계정(id=1)을 그대로 되살린다
         verify(userRepository, never()).save(any());
         assertThat(withdrawn.getStatus()).isEqualTo(Status.ACTIVE);
+    }
+
+    @Test
+    @DisplayName("정지 중에 탈퇴하고 정지가 안 끝난 채 재로그인하면 USER_SUSPENDED로 막히고 토큰이 발급되지 않는다")
+    void login_WhenWithdrawnDuringSuspension_ThrowsUserSuspended() {
+        User withdrawn = existingUserWith(true, true, 1L);
+        withdrawn.suspend(LocalDateTime.now().plusDays(7));
+        withdrawn.withdraw(LocalDateTime.now().plusDays(7));
+        when(userRepository.findByAuthProviderAndProviderId(AuthProvider.KAKAO, KAKAO_PROVIDER_ID))
+                .thenReturn(Optional.of(withdrawn));
+
+        assertThatThrownBy(() -> kakaoAuthService.login("auth-code", REDIRECT_URI))
+                .isInstanceOf(BusinessException.class)
+                .extracting(e -> ((BusinessException) e).getErrorCode())
+                .isEqualTo(ErrorCode.USER_SUSPENDED);
+
+        verify(jwtTokenProvider, never()).createAccessToken(any());
+        verify(refreshTokenService, never()).save(any(), any());
+    }
+
+    @Test
+    @DisplayName("개인정보 보관기간 중에 다른 계정이 같은 이메일을 인증했으면 재가입 시 이메일을 비운다")
+    void login_WhenRetainedEmailTakenByOther_ClearsEmail() {
+        User withdrawn = existingUserWith(true, true, 1L);
+        withdrawn.withdraw(LocalDateTime.now().plusDays(30));
+        when(userRepository.findByAuthProviderAndProviderId(AuthProvider.KAKAO, KAKAO_PROVIDER_ID))
+                .thenReturn(Optional.of(withdrawn));
+        when(userRepository.existsByEmailAndIdNotAndStatusNot("user@example.com", 1L, Status.WITHDRAWN))
+                .thenReturn(true);
+
+        kakaoAuthService.login("auth-code", REDIRECT_URI);
+
+        assertThat(withdrawn.getStatus()).isEqualTo(Status.ACTIVE);
+        assertThat(withdrawn.getEmail()).isNull();
+        assertThat(withdrawn.isEmailVerified()).isFalse();
+    }
+
+    @Test
+    @DisplayName("개인정보 보관기간 중에 재가입하고 이메일을 다른 계정이 쓰지 않으면 이메일 인증 상태가 유지된다")
+    void login_WhenRetainedEmailNotTaken_KeepsEmail() {
+        User withdrawn = existingUserWith(true, true, 1L);
+        withdrawn.withdraw(LocalDateTime.now().plusDays(30));
+        when(userRepository.findByAuthProviderAndProviderId(AuthProvider.KAKAO, KAKAO_PROVIDER_ID))
+                .thenReturn(Optional.of(withdrawn));
+        when(userRepository.existsByEmailAndIdNotAndStatusNot("user@example.com", 1L, Status.WITHDRAWN))
+                .thenReturn(false);
+
+        kakaoAuthService.login("auth-code", REDIRECT_URI);
+
+        assertThat(withdrawn.getStatus()).isEqualTo(Status.ACTIVE);
+        assertThat(withdrawn.getEmail()).isEqualTo("user@example.com");
+        assertThat(withdrawn.getPiiPurgeAt()).isNull();
     }
 
     @Test
@@ -306,7 +362,7 @@ class KakaoAuthServiceTest {
     void login_EmailUsedByOther_SkipsEmailAndLogsIn() {
         // given
         givenKakaoEmail("fan@kakao.com", true, true);
-        when(userRepository.existsByEmail("fan@kakao.com")).thenReturn(true);
+        when(userRepository.existsByEmailAndStatusNot("fan@kakao.com", Status.WITHDRAWN)).thenReturn(true);
         User existing = existingUserWith(false, true, 1L);
         when(userRepository.findByAuthProviderAndProviderId(AuthProvider.KAKAO, KAKAO_PROVIDER_ID))
                 .thenReturn(Optional.of(existing));

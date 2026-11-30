@@ -1,9 +1,7 @@
 package com.loop.loop_backend.CompanionHeart.service;
 
 import com.loop.loop_backend.CompanionHeart.dto.HeartedConcertDetailDto;
-import com.loop.loop_backend.CompanionHeart.dto.HeartedConcertSummaryDto;
-
-import java.util.List;
+import com.loop.loop_backend.CompanionHeart.dto.HeartedConcertListDto;
 
 public interface CompanionHeartService {
 
@@ -11,7 +9,7 @@ public interface CompanionHeartService {
 
     void unheartCompanion(Long userId, Long companionId);
 
-    List<HeartedConcertSummaryDto> getMyHeartedConcerts(Long userId);
+    HeartedConcertListDto getMyHeartedConcerts(Long userId, Integer size);
 
     HeartedConcertDetailDto getMyHeartedCompanionsByConcert(Long userId, Long concertId);
 }

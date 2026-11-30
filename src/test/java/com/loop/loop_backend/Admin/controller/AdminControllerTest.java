@@ -16,8 +16,10 @@ import com.loop.loop_backend.User.domain.AuthProvider;
 import com.loop.loop_backend.User.domain.Status;
 import com.loop.loop_backend.User.domain.User;
 import com.loop.loop_backend.User.repository.UserRepository;
+import com.loop.loop_backend.User.service.UserService;
 import com.loop.loop_backend.common.exception.BusinessException;
 import com.loop.loop_backend.common.exception.ErrorCode;
+import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.ArgumentCaptor;
@@ -30,10 +32,13 @@ import org.springframework.mock.web.MockMultipartFile;
 import org.springframework.test.util.ReflectionTestUtils;
 
 import java.util.List;
+import java.time.LocalDateTime;
+import java.time.temporal.ChronoUnit;
 import java.util.Optional;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.assertj.core.api.Assertions.within;
 import static org.mockito.Mockito.*;
 
 // AdminController 중 SanctionRecord 기록 부분(suspend/applyAction, applySuspension 헬퍼)과 아티스트 공식 링크 입력을 검증한다.
@@ -43,6 +48,7 @@ import static org.mockito.Mockito.*;
 class AdminControllerTest {
 
     @Mock UserRepository userRepository;
+    @Mock UserService userService;
     @Mock ReportRepository reportRepository;
     @Mock SanctionRecordRepository sanctionRecordRepository;
     @Mock AdminAccessLogService accessLog;
@@ -116,6 +122,33 @@ class AdminControllerTest {
         verifyNoInteractions(sanctionRecordRepository);
     }
 
+    // ── terminate (계정 해지) ───────────────────────────────────────────
+
+    @Test
+    @DisplayName("계정 해지는 탈퇴와 같은 처리(withdrawUser)를 거치고 접근 로그를 남긴다")
+    void terminate_CallsWithdrawUserAndLogsAccess() {
+        User user = testUser(USER_ID);
+        when(userRepository.findById(USER_ID)).thenReturn(Optional.of(user));
+
+        adminController.terminate(ADMIN_ID, null, USER_ID);
+
+        verify(userService).withdrawUser(USER_ID);
+        verify(accessLog).log(ADMIN_ID, null, "TERMINATE_USER", "USER", USER_ID, "계정 해지");
+    }
+
+    @Test
+    @DisplayName("존재하지 않는 회원을 해지하면 withdrawUser의 USER_NOT_FOUND 예외가 그대로 나가고 접근 로그는 남지 않는다")
+    void terminate_WhenUserNotFound_ThrowsAndDoesNotLog() {
+        doThrow(new BusinessException(ErrorCode.USER_NOT_FOUND)).when(userService).withdrawUser(USER_ID);
+
+        assertThatThrownBy(() -> adminController.terminate(ADMIN_ID, null, USER_ID))
+                .isInstanceOf(BusinessException.class)
+                .extracting(e -> ((BusinessException) e).getErrorCode())
+                .isEqualTo(ErrorCode.USER_NOT_FOUND);
+
+        verifyNoInteractions(accessLog);
+    }
+
     // ── applyAction (신고 처리 결과로 정지) ─────────────────────────────
 
     @Test
@@ -136,6 +169,26 @@ class AdminControllerTest {
         assertThat(saved.getTargetUser()).isEqualTo(target);
         assertThat(saved.getAdminNote()).isEqualTo("반복 위반");
         assertThat(saved.getSuspendedUntil()).isNotNull();
+    }
+
+    @Test
+    @DisplayName("SUSPEND_1Y 조치 시 365일 뒤까지 정지되고 해당 신고를 참조하는 제재 이력이 저장된다")
+    void applyAction_WithSuspend1Y_SuspendsFor365Days() {
+        User target = testUser(USER_ID);
+        Report report = testReport(target);
+        when(reportRepository.findById(REPORT_ID)).thenReturn(Optional.of(report));
+
+        adminController.applyAction(ADMIN_ID, null, REPORT_ID,
+                new AdminController.ActionReq(ReportAction.SUSPEND_1Y, "중대 위반"));
+
+        assertThat(target.getStatus()).isEqualTo(Status.SUSPENDED);
+        assertThat(target.getSuspendedUntil())
+                .isCloseTo(LocalDateTime.now().plusDays(365), within(1, ChronoUnit.MINUTES));
+
+        ArgumentCaptor<SanctionRecord> captor = ArgumentCaptor.forClass(SanctionRecord.class);
+        verify(sanctionRecordRepository).save(captor.capture());
+        assertThat(captor.getValue().getReport()).isEqualTo(report);
+        assertThat(captor.getValue().getSuspendedUntil()).isEqualTo(target.getSuspendedUntil());
     }
 
     @Test
