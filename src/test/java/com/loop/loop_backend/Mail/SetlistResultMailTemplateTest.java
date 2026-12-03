@@ -28,7 +28,7 @@ class SetlistResultMailTemplateTest {
 
         assertThat(html).contains("YUURI LIVE", "루프",
                 "href=\"https://loop.example/concerts/42\"",
-                "href=\"https://loop.example/settings/notifications\"");
+                "href=\"https://loop.example/mypage/settings/notice\"");
         assertThat(html).doesNotContain("%");
     }
 }
