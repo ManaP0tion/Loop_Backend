@@ -64,7 +64,7 @@ public class SetlistVoteController {
     @Operation(summary = "투표 저장·수정",
             description = "출연 정보당 1건. 이미 투표했으면 기존 선택을 통째로 교체한다(집계에 즉시 반영).\n\n" +
                     "- 1곡 이상, 최대 n곡(예상 곡 수). n곡 미만 제출 가능\n" +
-                    "- 마감 = 공연 시작일 00:00 KST(서버 시각, 페스티벌도 동일). 마감 전까지 횟수 제한 없이 수정")
+                    "- 마감 = 단독 공연은 첫날 시작 1시간 전, 시각 미정·페스티벌은 시작일 00:00 KST(서버 시각). 마감 전까지 횟수 제한 없이 수정")
     @ApiResponses({
             @ApiResponse(responseCode = "200", description = "저장 성공"),
             @ApiResponse(responseCode = "400", description = "곡 0개·n곡 초과, 출연 아티스트의 곡이 아님(삭제된 곡 포함), 셋리스트를 운영하지 않는 출연 정보(페스티벌 비헤드라이너)",

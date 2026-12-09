@@ -30,6 +30,8 @@ import org.springframework.boot.test.autoconfigure.orm.jpa.DataJpaTest;
 
 import java.time.LocalDate;
 import java.time.LocalDateTime;
+import java.time.LocalTime;
+import java.util.Arrays;
 import java.util.List;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -40,7 +42,8 @@ import static org.assertj.core.groups.Tuple.tuple;
 // - 후보: 출연 아티스트의 삭제되지 않은 곡 전체, 정렬 순번대로. 최대 선택 수 n·마감 여부를 같이 준다.
 // - 단독 공연은 출연 정보 1건, 페스티벌은 헤드라이너만 셋리스트를 운영한다. 비헤드라이너는 빈 후보, 투표 400. 비공개 공연은 403.
 // - 투표: 출연 정보당 유저 1건, 1~n곡(중복은 하나로), 출연 아티스트의 삭제되지 않은 곡만.
-// - 마감 = 공연 시작일 00:00 KST(페스티벌은 DAY와 관계없이 시작일). 직전까지 수정 가능, 그 시각부터 409. 수정은 통째 교체.
+// - 마감(KST): 단독 공연은 첫날 시작 시각 1시간 전, 시각 미정이면 시작일 00:00. 여러 날 단독 공연은 첫날 기준.
+//   페스티벌은 시각과 관계없이 시작일 00:00(DAY 무관). 시작일 미정이면 마감 없음. 직전까지 수정 가능, 그 시각부터 409. 수정은 통째 교체.
 @DataJpaTest
 class SetlistVoteServiceTest {
 
@@ -85,6 +88,17 @@ class SetlistVoteServiceTest {
         Performance solo = Performance.solo(concert, concert.getArtist());
         solo.changeExpectedSongCount(n);
         return performanceRepository.save(solo);
+    }
+
+    /** 공연 시각이 있는 단독 공연. times는 DAY 순서(미정이면 null). */
+    private Concert saveTimedConcert(ConcertCategory category, LocalDate start, LocalDate end, LocalTime... times) {
+        Concert timed = Concert.builder()
+                .title("TIMED").category(category).artist(category == ConcertCategory.STAGE ? yuuri : null)
+                .published(true).startDate(start).endDate(end)
+                .build();
+        timed.replaceShowtimes(Arrays.asList(times));
+        concertRepository.save(timed);
+        return timed;
     }
 
     /** 2026-11-20 ~ 21 이틀 페스티벌 */
@@ -248,12 +262,90 @@ class SetlistVoteServiceTest {
     }
 
     @Test
-    @DisplayName("마감 직전까지는 투표되고 마감 시각부터는 409")
+    @DisplayName("시작 시각이 미정인 단독 공연은 시작일 00:00에 마감된다 - 직전까지 투표, 그 시각부터 409")
     void saveVote_AtDeadline_ThrowsVoteClosed() {
         // when & then
         assertThat(vote(BEFORE_DEADLINE, s1.getId()).voted()).isTrue();
         assertErrorCode(() -> vote(DEADLINE, s2.getId()), ErrorCode.SETLIST_VOTE_CLOSED);
         assertErrorCode(() -> vote(DEADLINE.plusDays(3), s2.getId()), ErrorCode.SETLIST_VOTE_CLOSED);
+    }
+
+    @Test
+    @DisplayName("19:00 단독 공연은 당일 18:00(시작 1시간 전)에 마감된다 - 당일 오전·직전까지 투표, 18:00부터 409")
+    void saveVote_WhenSoloHasStartTime_ClosesOneHourBeforeStart() {
+        // given
+        Concert timed = saveTimedConcert(ConcertCategory.STAGE, LocalDate.of(2026, 11, 20), LocalDate.of(2026, 11, 20),
+                LocalTime.of(19, 0));
+        Performance solo = saveSolo(timed, 2);
+        em.flush();
+        em.clear();
+
+        // when & then
+        assertThat(service.saveVote(timed.getId(), solo.getId(), me.getId(), List.of(s1.getId()),
+                LocalDateTime.of(2026, 11, 20, 10, 0)).voted()).isTrue();
+        assertThat(service.saveVote(timed.getId(), solo.getId(), me.getId(), List.of(s2.getId()),
+                LocalDateTime.of(2026, 11, 20, 17, 59, 59)).voted()).isTrue();
+        assertErrorCode(() -> service.saveVote(timed.getId(), solo.getId(), me.getId(), List.of(s1.getId()),
+                LocalDateTime.of(2026, 11, 20, 18, 0)), ErrorCode.SETLIST_VOTE_CLOSED);
+    }
+
+    @Test
+    @DisplayName("후보·순위의 마감 여부도 시작 1시간 전에 함께 바뀐다")
+    void candidatesAndRanking_WhenSoloHasStartTime_VotingClosedFlipsOneHourBeforeStart() {
+        // given
+        Concert timed = saveTimedConcert(ConcertCategory.STAGE, LocalDate.of(2026, 11, 20), LocalDate.of(2026, 11, 20),
+                LocalTime.of(19, 0));
+        Performance solo = saveSolo(timed, 2);
+        em.flush();
+        em.clear();
+        LocalDateTime before = LocalDateTime.of(2026, 11, 20, 17, 59, 59);
+        LocalDateTime closesAt = LocalDateTime.of(2026, 11, 20, 18, 0);
+
+        // when & then
+        assertThat(service.candidates(timed.getId(), solo.getId(), before).votingClosed()).isFalse();
+        assertThat(service.candidates(timed.getId(), solo.getId(), closesAt).votingClosed()).isTrue();
+        assertThat(service.ranking(timed.getId(), solo.getId(), null, before).votingClosed()).isFalse();
+        assertThat(service.ranking(timed.getId(), solo.getId(), null, closesAt).votingClosed()).isTrue();
+    }
+
+    @Test
+    @DisplayName("여러 날 단독 공연은 첫날 시작 시각 기준으로 마감하고, 첫날 시각이 미정이면 시작일 00:00에 마감한다")
+    void saveVote_WhenMultiDaySolo_ClosesByFirstDayStartTime() {
+        // given - 첫날 19:00 / 둘째 날 17:00
+        Concert twoDays = saveTimedConcert(ConcertCategory.STAGE, LocalDate.of(2026, 11, 20), LocalDate.of(2026, 11, 21),
+                LocalTime.of(19, 0), LocalTime.of(17, 0));
+        Performance twoDaysSolo = saveSolo(twoDays, 2);
+        // given - 첫날 미정 / 둘째 날 17:00
+        Concert firstDayUntimed = saveTimedConcert(ConcertCategory.STAGE, LocalDate.of(2026, 11, 20), LocalDate.of(2026, 11, 21),
+                null, LocalTime.of(17, 0));
+        Performance untimedSolo = saveSolo(firstDayUntimed, 2);
+        em.flush();
+        em.clear();
+
+        // when & then
+        assertThat(service.saveVote(twoDays.getId(), twoDaysSolo.getId(), me.getId(), List.of(s1.getId()),
+                LocalDateTime.of(2026, 11, 20, 17, 59, 59)).voted()).isTrue();
+        assertErrorCode(() -> service.saveVote(twoDays.getId(), twoDaysSolo.getId(), me.getId(), List.of(s1.getId()),
+                LocalDateTime.of(2026, 11, 20, 18, 0)), ErrorCode.SETLIST_VOTE_CLOSED);
+        assertErrorCode(() -> service.saveVote(firstDayUntimed.getId(), untimedSolo.getId(), me.getId(), List.of(s1.getId()),
+                LocalDateTime.of(2026, 11, 20, 0, 0)), ErrorCode.SETLIST_VOTE_CLOSED);
+    }
+
+    @Test
+    @DisplayName("페스티벌은 시작 시각이 있어도 시작일 00:00에 마감된다")
+    void saveVote_WhenFestivalHasStartTime_StillClosesAtStartDateMidnight() {
+        // given - 첫날 15:00
+        Concert festival = saveTimedConcert(ConcertCategory.FESTIVAL, LocalDate.of(2026, 11, 20), LocalDate.of(2026, 11, 21),
+                LocalTime.of(15, 0), LocalTime.of(15, 0));
+        Performance headliner = saveLineup(festival, yuuri, 1, true);
+        em.flush();
+        em.clear();
+
+        // when & then
+        assertThat(service.saveVote(festival.getId(), headliner.getId(), me.getId(), List.of(s1.getId()),
+                LocalDateTime.of(2026, 11, 19, 23, 59, 59)).voted()).isTrue();
+        assertErrorCode(() -> service.saveVote(festival.getId(), headliner.getId(), me.getId(), List.of(s1.getId()),
+                LocalDateTime.of(2026, 11, 20, 0, 0)), ErrorCode.SETLIST_VOTE_CLOSED);
     }
 
     @Test

@@ -8,7 +8,10 @@ import com.loop.loop_backend.Song.domain.Song;
 import com.loop.loop_backend.common.exception.BusinessException;
 import com.loop.loop_backend.common.exception.ErrorCode;
 
+import java.time.Duration;
+import java.time.LocalDate;
 import java.time.LocalDateTime;
+import java.time.LocalTime;
 import java.time.ZoneId;
 import java.util.List;
 import java.util.Map;
@@ -41,9 +44,23 @@ final class SetlistRules {
         return n != null ? n : DEFAULT_EXPECTED_SONG_COUNT;
     }
 
-    /** 투표 마감 = 공연 시작일 00:00 KST(NO.65). 페스티벌도 DAY와 관계없이 시작일. 시작일 미정이면 마감 없음. */
+    /** 단독 공연 투표 마감 = 첫날 공연 시작 시각보다 이만큼 앞(공연 직전 트래픽에 투표를 열어 두려고). */
+    static final Duration VOTE_CLOSE_BEFORE_START = Duration.ofHours(1);
+
+    /**
+     * 투표 마감 여부(NO.65), KST.
+     * - 단독 공연: 첫날 시작 시각 1시간 전. 시각이 미정이면 시작일 00:00(시각을 모르는데 늦추면 공연 중에도 열려 있을 수 있다).
+     * - 페스티벌: DAY와 관계없이 시작일 00:00.
+     * - 시작일 미정이면 마감 없음.
+     */
     static boolean isVotingClosed(Concert concert, LocalDateTime nowKst) {
-        return concert.getStartDate() != null && !nowKst.isBefore(concert.getStartDate().atStartOfDay());
+        LocalDate startDate = concert.getStartDate();
+        if (startDate == null) return false;
+        LocalTime startTime = concert.isFestival() ? null : concert.firstDayStartTime();
+        LocalDateTime closesAt = startTime != null
+                ? startDate.atTime(startTime).minus(VOTE_CLOSE_BEFORE_START)
+                : startDate.atStartOfDay();
+        return !nowKst.isBefore(closesAt);
     }
 
     /** 유저 화면용 공연: 비공개(오픈 예정)면 상세·라인업과 같이 403. */
