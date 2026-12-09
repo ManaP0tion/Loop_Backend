@@ -34,7 +34,14 @@ public final class LineupPatchRequests {
             Boolean headliner) {
     }
 
-    @Schema(description = "헤드라이너 예상 곡 수 변경 요청")
+    @Schema(description = "셋리 투표 켜기/끄기 요청")
+    public record SetlistVote(
+            @NotNull
+            @Schema(description = "셋리 투표 여부", example = "true", requiredMode = Schema.RequiredMode.REQUIRED)
+            Boolean enabled) {
+    }
+
+    @Schema(description = "예상 곡 수 변경 요청(셋리 투표 대상)")
     public record ExpectedSongCount(
             @Min(1)
             @Schema(description = "예상 곡 수(1 이상). null이면 비움 - 셋리스트에서 20곡으로 처리", example = "12",

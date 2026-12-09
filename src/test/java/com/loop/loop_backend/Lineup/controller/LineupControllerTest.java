@@ -50,8 +50,9 @@ class LineupControllerTest {
         when(service.publicLineup(1L)).thenReturn(new LineupResponse(
                 List.of(new LineupResponse.Day(1, LocalDate.of(2026, 11, 20)),
                         new LineupResponse.Day(2, LocalDate.of(2026, 11, 21))),
-                List.of(new LineupItemResponse(10L, 3L, "YOASOBI", "요아소비", "https://img/y.png", Nationality.JP, List.of(2), true, 1, null),
-                        new LineupItemResponse(11L, 4L, "Yuuri", null, null, Nationality.JP, List.of(1, 3), false, 2, null))));
+                List.of(new LineupResponse.SetlistVoteArtist(10L, 3L, "YOASOBI", "요아소비", "https://img/y.png", true)),
+                List.of(new LineupItemResponse(10L, 3L, "YOASOBI", "요아소비", "https://img/y.png", Nationality.JP, List.of(2), true, true, 1, null),
+                        new LineupItemResponse(11L, 4L, "Yuuri", null, null, Nationality.JP, List.of(1, 3), false, false, 2, null))));
 
         mockMvc.perform(get(URL, 1L))
                 .andExpect(status().isOk())
@@ -62,6 +63,15 @@ class LineupControllerTest {
                 .andExpect(jsonPath("$.data.artists[0].days[0]").value(2))
                 .andExpect(jsonPath("$.data.artists[1].days[1]").value(3))
                 .andExpect(jsonPath("$.data.artists[0].headliner").value(true))
+                .andExpect(jsonPath("$.data.artists[0].setlistVoteEnabled").value(true))
+                .andExpect(jsonPath("$.data.artists[1].setlistVoteEnabled").value(false))
+                .andExpect(jsonPath("$.data.setlistVoteArtists.length()").value(1))
+                .andExpect(jsonPath("$.data.setlistVoteArtists[0].lineupId").value(10))
+                .andExpect(jsonPath("$.data.setlistVoteArtists[0].artistId").value(3))
+                .andExpect(jsonPath("$.data.setlistVoteArtists[0].name").value("YOASOBI"))
+                .andExpect(jsonPath("$.data.setlistVoteArtists[0].nameKo").value("요아소비"))
+                .andExpect(jsonPath("$.data.setlistVoteArtists[0].imageUrl").value("https://img/y.png"))
+                .andExpect(jsonPath("$.data.setlistVoteArtists[0].headliner").value(true))
                 .andExpect(jsonPath("$.data.artists[1].name").value("Yuuri"))
                 .andExpect(jsonPath("$.data.artists[1].nameKo").doesNotExist());
     }
@@ -69,11 +79,12 @@ class LineupControllerTest {
     @Test
     void 라인업이_없으면_빈_목록으로_200() throws Exception {
         when(service.publicLineup(1L)).thenReturn(new LineupResponse(
-                List.of(new LineupResponse.Day(1, LocalDate.of(2026, 11, 20))), List.of()));
+                List.of(new LineupResponse.Day(1, LocalDate.of(2026, 11, 20))), List.of(), List.of()));
 
         mockMvc.perform(get(URL, 1L))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.data.days.length()").value(1))
+                .andExpect(jsonPath("$.data.setlistVoteArtists").isEmpty())
                 .andExpect(jsonPath("$.data.artists").isEmpty());
     }
 

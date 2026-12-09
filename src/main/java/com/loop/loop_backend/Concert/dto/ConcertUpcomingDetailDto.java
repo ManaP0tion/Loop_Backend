@@ -109,11 +109,11 @@ public class ConcertUpcomingDetailDto {
     private final boolean generalSaleAlarm;
 
     @Schema(description = "단독 공연의 출연 정보 PK - 셋리스트·투표 API 경로(/performances/{performanceId})에 쓴다. " +
-            "페스티벌은 null - 라인업의 헤드라이너 lineupId를 쓴다", types = {"integer", "null"})
+            "페스티벌은 null - 라인업의 setlistVoteArtists lineupId를 쓴다", types = {"integer", "null"})
     private final Long performanceId;
 
     @Schema(description = "단독 공연 예상 셋리스트 순위 미리보기(상위 5곡). 형태는 GET /api/concerts/{id}/performances/{performanceId}/setlist/ranking과 같고 songs만 최대 5곡. " +
-            "투표 0건이면 songs 빈 목록, 페스티벌·아티스트 미지정 공연이면 highlightCount null(섹션 숨김) - 페스티벌 헤드라이너는 출연 정보별 API로 조회",
+            "투표 0건이면 songs 빈 목록, 페스티벌·아티스트 미지정 공연이면 highlightCount null(섹션 숨김) - 페스티벌은 setlistVoteArtists의 lineupId로 출연 정보별 API를 조회",
             requiredMode = Schema.RequiredMode.REQUIRED)
     private final SetlistRankingResponse setlistPreview;
 

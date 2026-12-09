@@ -21,7 +21,7 @@ import org.springframework.web.bind.annotation.*;
 @RestController
 @RequestMapping("/api/users/me/setlist-votes/{concertId}/performances/{performanceId}")
 @RequiredArgsConstructor
-@Tag(name = "SetlistVote", description = "내 예상 셋리스트 투표 (로그인 필수). 출연 정보(단독 공연·페스티벌 헤드라이너)마다 따로 투표한다")
+@Tag(name = "SetlistVote", description = "내 예상 셋리스트 투표 (로그인 필수). 출연 정보(단독 공연·페스티벌 셋리 투표 대상)마다 따로 투표한다")
 public class SetlistVoteController {
 
     private static final String INVALID_INPUT_EXAMPLE =
@@ -40,7 +40,7 @@ public class SetlistVoteController {
     public ResponseEntity<CommonResponse<MySetlistVoteResponse>> myVote(
             @AuthenticationPrincipal Long userId,
             @Parameter(description = "콘서트 PK") @PathVariable Long concertId,
-            @Parameter(description = "출연 정보 PK - 단독 공연은 공연 상세의 performanceId, 페스티벌은 라인업의 lineupId(헤드라이너)") @PathVariable Long performanceId) {
+            @Parameter(description = "출연 정보 PK - 단독 공연은 공연 상세의 performanceId, 페스티벌은 라인업의 lineupId(setlistVoteEnabled=true)") @PathVariable Long performanceId) {
         return ResponseEntity.ok(CommonResponse.success(voteService.myVote(concertId, performanceId, userId)));
     }
 
@@ -56,7 +56,7 @@ public class SetlistVoteController {
     public ResponseEntity<CommonResponse<MySetlistVoteResponse>> agreeResultMail(
             @AuthenticationPrincipal Long userId,
             @Parameter(description = "콘서트 PK") @PathVariable Long concertId,
-            @Parameter(description = "출연 정보 PK - 단독 공연은 공연 상세의 performanceId, 페스티벌은 라인업의 lineupId(헤드라이너)") @PathVariable Long performanceId) {
+            @Parameter(description = "출연 정보 PK - 단독 공연은 공연 상세의 performanceId, 페스티벌은 라인업의 lineupId(setlistVoteEnabled=true)") @PathVariable Long performanceId) {
         return ResponseEntity.ok(CommonResponse.success(voteService.agreeResultMail(concertId, performanceId, userId)));
     }
 
@@ -67,7 +67,7 @@ public class SetlistVoteController {
                     "- 마감 = 단독 공연은 첫날 시작 1시간 전, 시각 미정·페스티벌은 시작일 00:00 KST(서버 시각). 마감 전까지 횟수 제한 없이 수정")
     @ApiResponses({
             @ApiResponse(responseCode = "200", description = "저장 성공"),
-            @ApiResponse(responseCode = "400", description = "곡 0개·n곡 초과, 출연 아티스트의 곡이 아님(삭제된 곡 포함), 셋리스트를 운영하지 않는 출연 정보(페스티벌 비헤드라이너)",
+            @ApiResponse(responseCode = "400", description = "곡 0개·n곡 초과, 출연 아티스트의 곡이 아님(삭제된 곡 포함), 셋리스트를 운영하지 않는 출연 정보(페스티벌의 셋리 투표 대상이 아닌 아티스트)",
                     content = @Content(examples = @ExampleObject(value = INVALID_INPUT_EXAMPLE))),
             @ApiResponse(responseCode = "403", description = "오픈 예정(비공개) 공연 - CONCERT_NOT_OPEN"),
             @ApiResponse(responseCode = "404", description = "출연 정보 없음 - PERFORMANCE_NOT_FOUND"),
@@ -77,7 +77,7 @@ public class SetlistVoteController {
     public ResponseEntity<CommonResponse<MySetlistVoteResponse>> saveVote(
             @AuthenticationPrincipal Long userId,
             @Parameter(description = "콘서트 PK") @PathVariable Long concertId,
-            @Parameter(description = "출연 정보 PK - 단독 공연은 공연 상세의 performanceId, 페스티벌은 라인업의 lineupId(헤드라이너)") @PathVariable Long performanceId,
+            @Parameter(description = "출연 정보 PK - 단독 공연은 공연 상세의 performanceId, 페스티벌은 라인업의 lineupId(setlistVoteEnabled=true)") @PathVariable Long performanceId,
             @Valid @RequestBody SetlistVoteRequest body) {
         return ResponseEntity.ok(CommonResponse.success(voteService.saveVote(concertId, performanceId, userId, body.songIds())));
     }

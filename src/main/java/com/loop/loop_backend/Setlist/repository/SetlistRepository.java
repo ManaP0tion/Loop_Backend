@@ -21,14 +21,14 @@ public interface SetlistRepository extends JpaRepository<Setlist, Long> {
     // 정렬은 서비스에서 enum 순서로 한다(문자열 컬럼이라 DB 정렬은 알파벳순)
     List<Setlist> findByPerformanceId(Long performanceId);
 
-    // 출연 정보 삭제·헤드라이너 해제 가드(SetlistDataGuard)
+    // 출연 정보 삭제·셋리 투표 대상에서 빼기 가드(SetlistDataGuard)
     boolean existsByPerformanceId(Long performanceId);
 
     boolean existsByPerformanceIdIn(Collection<Long> performanceIds);
 
     /**
      * 이전 실제 셋리스트 불러오기(F-1): 같은 아티스트의 다른 출연 정보에 저장된 실제 셋리스트, 공연일 최신순.
-     * 단독 공연·페스티벌 헤드라이너 모두, 비공개 공연도 포함한다(관리자 화면용).
+     * 단독 공연·페스티벌 셋리 투표 대상 모두, 비공개 공연도 포함한다(관리자 화면용).
      */
     @Query("""
             select s from Setlist s

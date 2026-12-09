@@ -90,7 +90,7 @@ public enum ErrorCode {
     LINEUP_NOT_FOUND(404, "라인업 항목을 찾을 수 없습니다."),
     DUPLICATE_LINEUP(409, "이미 같은 DAY 라인업에 있는 아티스트입니다."),
     PERFORMANCE_NOT_FOUND(404, "출연 정보를 찾을 수 없습니다."),
-    PERFORMANCE_HAS_SETLIST_DATA(409, "셋리스트나 투표가 있는 출연 정보는 지우거나 헤드라이너를 해제할 수 없습니다."),
+    PERFORMANCE_HAS_SETLIST_DATA(409, "셋리스트나 투표가 있는 출연 정보는 지우거나 셋리 투표 대상에서 뺄 수 없습니다."),
 
     // Setlist 도메인
     SETLIST_NOT_FOUND(404, "셋리스트를 찾을 수 없습니다."),
@@ -106,7 +106,7 @@ public enum ErrorCode {
     AI_JOB_START_DATE_REQUIRED(400, "공연 시작일이 있어야 요청할 수 있는 AI 작업입니다."),
     AI_JOB_PERFORMANCE_REQUIRED(400, "셋리스트는 출연 정보(performanceId)를 지정해야 합니다."),
     AI_JOB_PERFORMANCE_NOT_IN_CONCERT(400, "이 공연의 출연 정보가 아닙니다."),
-    AI_JOB_HEADLINER_ONLY(400, "페스티벌 셋리스트는 헤드라이너에만 요청할 수 있습니다."),
+    AI_JOB_HEADLINER_ONLY(400, "페스티벌 셋리스트는 셋리 투표 대상 아티스트에만 요청할 수 있습니다."),
     AI_JOB_FEEDBACK_NOT_DONE(409, "결과가 있는(DONE) 작업에만 처리 결과를 남길 수 있습니다."),
 
     // CompanionPost 도메인

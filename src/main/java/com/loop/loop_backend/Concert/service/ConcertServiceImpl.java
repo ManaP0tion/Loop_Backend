@@ -167,7 +167,7 @@ public class ConcertServiceImpl implements ConcertService {
                 upcomingDomesticTourPreview());
     }
 
-    /** 단독 공연의 출연 정보 PK. 페스티벌(헤드라이너가 여럿)이나 아티스트 미지정이면 null. */
+    /** 단독 공연의 출연 정보 PK. 페스티벌(셋리 투표 대상이 여럿)이나 아티스트 미지정이면 null. */
     private Long soloPerformanceId(Concert concert) {
         if (concert.isFestival()) return null;
         return performanceRepository.findFirstByConcertId(concert.getId()).map(Performance::getId).orElse(null);

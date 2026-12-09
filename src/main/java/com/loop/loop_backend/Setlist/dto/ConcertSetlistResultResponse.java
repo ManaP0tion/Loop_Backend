@@ -4,7 +4,7 @@ import com.loop.loop_backend.Setlist.dto.SetlistResultResponse.HitRate;
 import io.swagger.v3.oas.annotations.media.Schema;
 
 /**
- * 공연 단위 내 예상 셋리스트 적중률. 페스티벌은 헤드라이너 여러 팀을 합산한다(적중 곡 수 합 ÷ 실제 곡 수 합).
+ * 공연 단위 내 예상 셋리스트 적중률. 페스티벌은 셋리 투표 대상 여러 팀을 합산한다(적중 곡 수 합 ÷ 실제 곡 수 합).
  * 내가 투표했고 실제 셋리스트가 저장된 출연 정보만 센다.
  */
 @Schema(description = "공연 단위 내 적중률. ready=false면 나머지는 null")

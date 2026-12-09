@@ -18,7 +18,7 @@ import java.util.List;
 /**
  * 출연 정보(Performance)의 셋리스트(AD-07). 지난 셋리스트(RECENT·PREVIOUS_VISIT)와 실제 셋리스트(ACTUAL)를 같은 모양으로 저장한다 - 입력 방식이 같아서.
  * (출연 정보, 구분) 유니크라 지난 셋리스트는 최대 2건, 실제는 1건이 DB에서 보장된다.
- * 대상은 단독 공연의 출연 정보와 페스티벌 헤드라이너뿐이다.
+ * 대상은 단독 공연의 출연 정보와 페스티벌 셋리 투표 대상(헤드라이너·셋리 투표를 켠 아티스트)뿐이다.
  * 곡은 Song을 참조만 한다(표기를 복사하지 않음). 같은 곡 중복(앵코르 재연주)도 그대로 담는다.
  */
 @Entity
@@ -70,7 +70,7 @@ public class Setlist {
     private Setlist(Performance performance, SetlistType type, String tourName, LocalDate performedOn,
                     String venueName, List<Song> songs) {
         if (!performance.isSetlistTarget()) {
-            throw new IllegalArgumentException("셋리스트는 단독 공연과 페스티벌 헤드라이너에만 등록할 수 있다");
+            throw new IllegalArgumentException("셋리스트는 단독 공연과 페스티벌 셋리 투표 대상에만 등록할 수 있다");
         }
         this.performance = performance;
         this.type = type;

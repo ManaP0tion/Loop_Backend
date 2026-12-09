@@ -40,7 +40,8 @@ import static org.assertj.core.groups.Tuple.tuple;
 
 // 예상 셋리스트 후보(NO.64)·투표(NO.65) 요구사항 - 출연 정보(Performance) 단위:
 // - 후보: 출연 아티스트의 삭제되지 않은 곡 전체, 정렬 순번대로. 최대 선택 수 n·마감 여부를 같이 준다.
-// - 단독 공연은 출연 정보 1건, 페스티벌은 헤드라이너만 셋리스트를 운영한다. 비헤드라이너는 빈 후보, 투표 400. 비공개 공연은 403.
+// - 단독 공연은 출연 정보 1건, 페스티벌은 헤드라이너와 셋리 투표를 켠 아티스트가 셋리스트를 운영한다.
+//   그 밖의 아티스트는 빈 후보, 투표 400. 비공개 공연은 403.
 // - 투표: 출연 정보당 유저 1건, 1~n곡(중복은 하나로), 출연 아티스트의 삭제되지 않은 곡만.
 // - 마감(KST): 단독 공연은 첫날 시작 시각 1시간 전, 시각 미정이면 시작일 00:00. 여러 날 단독 공연은 첫날 기준.
 //   페스티벌은 시각과 관계없이 시작일 00:00(DAY 무관). 시작일 미정이면 마감 없음. 직전까지 수정 가능, 그 시각부터 409. 수정은 통째 교체.
@@ -197,7 +198,7 @@ class SetlistVoteServiceTest {
     }
 
     @Test
-    @DisplayName("페스티벌 비헤드라이너는 셋리스트를 운영하지 않아 빈 후보를 준다")
+    @DisplayName("페스티벌에서 헤드라이너도 셋리 투표도 아닌 아티스트는 셋리스트를 운영하지 않아 빈 후보를 준다")
     void candidates_WhenFestivalNonHeadliner_ReturnsEmpty() {
         // given
         Concert festival = saveFestival();
@@ -392,7 +393,22 @@ class SetlistVoteServiceTest {
     }
 
     @Test
-    @DisplayName("페스티벌 비헤드라이너에는 투표할 수 없다")
+    @DisplayName("페스티벌에서 셋리 투표를 켠 아티스트는 헤드라이너가 아니어도 투표할 수 있다")
+    void saveVote_WhenFestivalSetlistVoteEnabled_SavesVote() {
+        // given
+        Concert festival = saveFestival();
+        Performance lineup = saveLineup(festival, yuuri, 1, false);
+        lineup.changeSetlistVoteEnabled(true);
+
+        // when
+        service.saveVote(festival.getId(), lineup.getId(), me.getId(), List.of(s1.getId()), BEFORE_DEADLINE);
+
+        // then
+        assertThat(voteRepository.existsByPerformanceId(lineup.getId())).isTrue();
+    }
+
+    @Test
+    @DisplayName("페스티벌에서 헤드라이너도 셋리 투표도 아닌 아티스트에는 투표할 수 없다")
     void saveVote_WhenFestivalNonHeadliner_ThrowsInvalidInput() {
         // given
         Concert festival = saveFestival();
