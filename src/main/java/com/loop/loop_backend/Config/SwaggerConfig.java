@@ -58,7 +58,7 @@ public class SwaggerConfig {
     // 태그가 어느 관리자 화면용인지 스웨거에서 보이게 하는 설명. 없는 태그는 설명 없이 둔다.
     private static final Map<String, String> ADMIN_TAG_DESCRIPTIONS = Map.of(
             ADMIN_SETLIST_TAG, "셋리스트 관리: 출연 정보별 예상·실제 셋리스트 조회·저장·삭제, 이전 실제 셋리스트 불러오기",
-            ADMIN_LINEUP_TAG, "페스티벌 라인업 관리: 라인업 추가·삭제, DAY·노출 순서·헤드라이너·예상 곡 수 변경",
+            ADMIN_LINEUP_TAG, "페스티벌 라인업 관리: 라인업 추가·삭제, DAY·노출 순서·헤드라이너·셋리 투표·예상 곡 수 변경",
             ADMIN_CONCERT_IMPORT_TAG, "공연 관리 > 선별 대기: KOPIS 수집 공연 목록, 등록(승인)·제외, KOPIS 수동 수집, KOPIS 검색·직접 등록",
             ADMIN_CONCERT_TAG, "공연 관리 > 등록된 공연: 목록, 상세, 직접 등록, 저장(공개 토글·예매 정보 포함), 포스터 업로드, 삭제",
             "Admin Venue", "공연장 관리: 목록, 상세, 직접 등록, 수정, 삭제",

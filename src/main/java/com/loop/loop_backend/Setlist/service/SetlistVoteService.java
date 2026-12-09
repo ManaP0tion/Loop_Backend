@@ -30,7 +30,7 @@ import java.util.function.Function;
 import java.util.stream.Collectors;
 
 /**
- * 예상 셋리스트 후보(NO.64)·투표(NO.65). 출연 정보(단독 공연·페스티벌 헤드라이너) 단위다.
+ * 예상 셋리스트 후보(NO.64)·투표(NO.65). 출연 정보(단독 공연·페스티벌 셋리 투표 대상) 단위다.
  * 시각이 필요한 메서드는 now를 받는 오버로드가 있다 - 마감 경계를 테스트에서 고정하려고.
  */
 @Service
@@ -117,7 +117,7 @@ public class SetlistVoteService {
                                    LocalDateTime nowKst) {
         Performance performance = findPublishedPerformance(concertId, performanceId);
         if (!performance.isSetlistTarget()) {
-            throw new IllegalArgumentException("예상 셋리스트를 운영하지 않는 출연 정보다(페스티벌은 헤드라이너만)");
+            throw new IllegalArgumentException("예상 셋리스트를 운영하지 않는 출연 정보다(페스티벌은 셋리 투표 대상만)");
         }
         if (SetlistRules.isVotingClosed(performance.getConcert(), nowKst)) {
             throw new BusinessException(ErrorCode.SETLIST_VOTE_CLOSED);

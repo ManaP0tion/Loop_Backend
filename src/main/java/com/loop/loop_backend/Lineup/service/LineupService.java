@@ -17,6 +17,7 @@ import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.util.Comparator;
 import java.util.HashMap;
 import java.util.List;
 import java.util.stream.IntStream;
@@ -29,13 +30,19 @@ import java.util.stream.Collectors;
  * 관리자 변경은 모두 즉시 저장되고, 화면을 다시 그리기 쉽게 항상 공연의 라인업 전체를 돌려준다.
  * 라인업 항목 = 페스티벌의 출연 정보(Performance). lineupId는 performanceId와 같다.
  * 페스티벌 여부·DAY 범위 검사는 Performance 엔티티가 한다(위반 시 400).
- * 셋리스트·투표가 붙은 헤드라이너는 삭제·헤드라이너 해제를 막는다(409).
+ * 셋리스트·투표가 붙은 항목은 삭제·셋리 투표 대상에서 빼기(헤드라이너 해제·셋리 투표 끄기)를 막는다(409).
+ * 셋리 투표 대상 = 헤드라이너(자동 포함) + 셋리 투표를 켠 아티스트, 공연당 최대 3명 - 유저 화면의 셋리 투표 칩 수와 같다.
  */
 @Service
 @RequiredArgsConstructor
 public class LineupService {
 
-    static final int MAX_HEADLINERS = 3;
+    static final int MAX_SETLIST_VOTE_ARTISTS = 3;
+
+    /** 셋리 투표 칩 순서: 헤드라이너 먼저, 그다음 노출 순서. */
+    private static final Comparator<LineupItemResponse> SETLIST_VOTE_ORDER =
+            Comparator.comparing((LineupItemResponse item) -> !item.headliner())
+                    .thenComparingInt(LineupItemResponse::displayOrder);
 
     private final PerformanceRepository performanceRepository;
     private final ConcertRepository concertRepository;
@@ -53,12 +60,19 @@ public class LineupService {
             throw new BusinessException(ErrorCode.CONCERT_NOT_OPEN);
         }
         if (!concert.isFestival()) {
-            return new LineupResponse(List.of(), List.of());
+            return new LineupResponse(List.of(), List.of(), List.of());
         }
         List<LineupResponse.Day> days = IntStream.rangeClosed(1, Performance.dayCount(concert))
                 .mapToObj(day -> new LineupResponse.Day(day, concert.getStartDate().plusDays(day - 1)))
                 .toList();
-        return new LineupResponse(days, currentList(concertId));
+        List<LineupItemResponse> artists = currentList(concertId);
+        List<LineupResponse.SetlistVoteArtist> setlistVoteArtists = artists.stream()
+                .filter(LineupItemResponse::setlistVoteEnabled)
+                .sorted(SETLIST_VOTE_ORDER)
+                .limit(MAX_SETLIST_VOTE_ARTISTS) // 규칙 전 데이터로 3명을 넘어도 칩은 3개까지
+                .map(LineupResponse.SetlistVoteArtist::from)
+                .toList();
+        return new LineupResponse(days, setlistVoteArtists, artists);
     }
 
     @Transactional(readOnly = true)
@@ -133,25 +147,45 @@ public class LineupService {
         return currentList(concertId);
     }
 
-    /** 헤드라이너 해제는 셋리스트·투표가 없을 때만(409). 지정은 페스티벌당 최대 3팀(400) - 예상 셋리스트를 3아티스트로 나눠 보여준다. */
+    /**
+     * 헤드라이너는 셋리 투표 대상에 자동으로 들어간다.
+     * - 지정: 새로 대상이 되면 셋리 투표 대상 합계가 3명을 넘는지 본다(400). 이미 셋리 투표를 켠 아티스트는 인원이 그대로라 통과.
+     * - 해제: 셋리 투표를 따로 켜 두지 않았으면 대상에서 빠지므로 셋리스트·투표가 없을 때만(409).
+     */
     @Transactional
     public List<LineupItemResponse> changeHeadliner(Long concertId, Long lineupId, boolean headliner) {
         Performance lineup = findLineup(concertId, lineupId);
-        if (!headliner) setlistDataGuard.requireNone(lineup.getId());
-        if (headliner && !lineup.isHeadliner() && performanceRepository.findByConcertId(concertId).stream()
-                .filter(Performance::isHeadliner).count() >= MAX_HEADLINERS) {
-            throw new IllegalArgumentException("헤드라이너는 최대 " + MAX_HEADLINERS + "팀");
+        if (headliner) {
+            requireSetlistVoteSlot(concertId, lineup);
+        } else if (lineup.isHeadliner() && !lineup.isSetlistVoteEnabled()) {
+            setlistDataGuard.requireNone(lineup.getId());
         }
         lineup.changeHeadliner(headliner);
         return currentList(concertId);
     }
 
-    /** 헤드라이너 예상 곡 수(n). 헤드라이너가 아니면 셋리스트를 운영하지 않으므로 400. null이면 비움(기본 20곡). */
+    /**
+     * 셋리 투표 켜기/끄기(헤드라이너가 아닌 아티스트용). 켜면 셋리 투표 대상 합계 최대 3명(400),
+     * 끄면 셋리스트·투표가 없을 때만(409). 헤드라이너 끄기·페스티벌 아님은 Performance가 400.
+     */
+    @Transactional
+    public List<LineupItemResponse> changeSetlistVote(Long concertId, Long lineupId, boolean enabled) {
+        Performance lineup = findLineup(concertId, lineupId);
+        if (enabled) {
+            requireSetlistVoteSlot(concertId, lineup);
+        } else if (lineup.isSetlistVoteEnabled() && !lineup.isHeadliner()) {
+            setlistDataGuard.requireNone(lineup.getId());
+        }
+        lineup.changeSetlistVoteEnabled(enabled);
+        return currentList(concertId);
+    }
+
+    /** 예상 곡 수(n). 셋리 투표 대상이 아니면 셋리스트를 운영하지 않으므로 400. null이면 비움(기본 20곡). */
     @Transactional
     public List<LineupItemResponse> changeExpectedSongCount(Long concertId, Long lineupId, Integer expectedSongCount) {
         Performance lineup = findLineup(concertId, lineupId);
-        if (!lineup.isHeadliner()) {
-            throw new IllegalArgumentException("예상 곡 수는 헤드라이너에만 정한다");
+        if (!lineup.isSetlistTarget()) {
+            throw new IllegalArgumentException("예상 곡 수는 셋리 투표 대상에만 정한다");
         }
         lineup.changeExpectedSongCount(expectedSongCount);
         return currentList(concertId);
@@ -191,6 +225,17 @@ public class LineupService {
             throw new BusinessException(ErrorCode.ARTIST_NOT_FOUND);
         }
         return ids.stream().map(found::get).toList();
+    }
+
+    /** 이 항목이 새로 셋리 투표 대상이 될 때 공연의 대상이 이미 3명이면 400. 이미 대상이면 인원이 그대로라 통과. */
+    private void requireSetlistVoteSlot(Long concertId, Performance lineup) {
+        if (lineup.isSetlistTarget()) return;
+        long targets = performanceRepository.findByConcertId(concertId).stream()
+                .filter(Performance::isSetlistTarget).count();
+        if (targets >= MAX_SETLIST_VOTE_ARTISTS) {
+            throw new IllegalArgumentException("셋리 투표 대상은 헤드라이너 포함 최대 " + MAX_SETLIST_VOTE_ARTISTS
+                    + "명이다. 다른 아티스트의 셋리 투표를 먼저 끈다");
+        }
     }
 
     private List<LineupItemResponse> currentList(Long concertId) {

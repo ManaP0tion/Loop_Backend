@@ -25,7 +25,7 @@ import org.springframework.web.bind.annotation.RestController;
 import java.util.List;
 
 /**
- * 예상 셋리스트 조회(3-3·3-4). 출연 정보(단독 공연·페스티벌 헤드라이너) 단위.
+ * 예상 셋리스트 조회(3-3·3-4). 출연 정보(단독 공연·페스티벌 셋리 투표 대상) 단위.
  * 비로그인 열람 - GET /api/concerts/** 는 SecurityConfig에서 permitAll.
  */
 @RestController
@@ -58,13 +58,13 @@ public class SetlistController {
     public ResponseEntity<CommonResponse<SetlistResultResponse>> result(
             @AuthenticationPrincipal Long userId,
             @Parameter(description = "콘서트 PK") @PathVariable Long concertId,
-            @Parameter(description = "출연 정보 PK - 단독 공연은 공연 상세의 performanceId, 페스티벌은 라인업의 lineupId(헤드라이너)") @PathVariable Long performanceId) {
+            @Parameter(description = "출연 정보 PK - 단독 공연은 공연 상세의 performanceId, 페스티벌은 라인업의 lineupId(setlistVoteEnabled=true)") @PathVariable Long performanceId) {
         return ResponseEntity.ok(CommonResponse.success(resultService.result(concertId, performanceId, userId)));
     }
 
     @GetMapping("/setlist/result")
     @Operation(summary = "내 예상 셋리스트 적중률(공연 단위)",
-            description = "페스티벌은 헤드라이너 여러 팀을 합산한다. 단독 공연은 출연 정보 단위 결과의 mine·myTopPercent와 같다.\n\n" +
+            description = "페스티벌은 셋리 투표 대상 여러 팀을 합산한다. 단독 공연은 출연 정보 단위 결과의 mine·myTopPercent와 같다.\n\n" +
                     "- 적중률 = 적중 곡 수 합 ÷ 실제 곡 수 합(예: 8/12 + 7/13 → 15/25)\n" +
                     "- 내가 투표했고 실제 셋리스트가 저장된 아티스트만 센다\n" +
                     "- myTopPercent = 합산 적중률 상위 n%(동점은 같은 순위). 참여자 = 위 기준으로 적중률이 있는 유저\n" +
@@ -87,7 +87,7 @@ public class SetlistController {
                     "- highlighted = 상위 n곡(n = highlightCount)\n" +
                     "- 로그인 상태면 내가 고른 곡에 mine=true(투표 후 상태 화면)\n" +
                     "- votingClosed = 마감 여부(단독 공연은 첫날 시작 1시간 전, 시각 미정·페스티벌은 시작일 00:00 KST). 마감 후에도 순위는 그대로 열람\n" +
-                    "- 투표 0건이면 songs 빈 목록, 셋리스트를 운영하지 않는 출연 정보(페스티벌 비헤드라이너)면 highlightCount null\n\n" +
+                    "- 투표 0건이면 songs 빈 목록, 셋리스트를 운영하지 않는 출연 정보(페스티벌의 셋리 투표 대상이 아닌 아티스트)면 highlightCount null\n\n" +
                     "비공개(오픈 예정) 공연이면 403.")
     @ApiResponses({
             @ApiResponse(responseCode = "200", description = "조회 성공"),
@@ -97,7 +97,7 @@ public class SetlistController {
     public ResponseEntity<CommonResponse<SetlistRankingResponse>> ranking(
             @AuthenticationPrincipal Long userId,
             @Parameter(description = "콘서트 PK") @PathVariable Long concertId,
-            @Parameter(description = "출연 정보 PK - 단독 공연은 공연 상세의 performanceId, 페스티벌은 라인업의 lineupId(헤드라이너)") @PathVariable Long performanceId) {
+            @Parameter(description = "출연 정보 PK - 단독 공연은 공연 상세의 performanceId, 페스티벌은 라인업의 lineupId(setlistVoteEnabled=true)") @PathVariable Long performanceId) {
         return ResponseEntity.ok(CommonResponse.success(voteService.ranking(concertId, performanceId, userId)));
     }
 
@@ -114,7 +114,7 @@ public class SetlistController {
     })
     public ResponseEntity<CommonResponse<List<SetlistResponse>>> past(
             @Parameter(description = "콘서트 PK") @PathVariable Long concertId,
-            @Parameter(description = "출연 정보 PK - 단독 공연은 공연 상세의 performanceId, 페스티벌은 라인업의 lineupId(헤드라이너)") @PathVariable Long performanceId) {
+            @Parameter(description = "출연 정보 PK - 단독 공연은 공연 상세의 performanceId, 페스티벌은 라인업의 lineupId(setlistVoteEnabled=true)") @PathVariable Long performanceId) {
         return ResponseEntity.ok(CommonResponse.success(setlistService.pastSetlists(concertId, performanceId)));
     }
 
@@ -123,7 +123,7 @@ public class SetlistController {
             description = "출연 아티스트의 곡 전체를 정렬 순번대로 준다. 순위·득표 수는 없다(상위권 쏠림 방지).\n\n" +
                     "- 50곡 → 20곡씩 더보기, 원제·로마자·한글 검색은 프론트가 이 목록으로 한다(로마자는 화면 미노출)\n" +
                     "- maxSelect = 최대 선택 곡 수 n, votingClosed = 마감(단독 공연은 첫날 시작 1시간 전, 시각 미정·페스티벌은 시작일 00:00 KST) 여부\n" +
-                    "- 셋리스트를 운영하지 않는 출연 정보(페스티벌 비헤드라이너)면 maxSelect null, songs 빈 목록\n\n" +
+                    "- 셋리스트를 운영하지 않는 출연 정보(페스티벌의 셋리 투표 대상이 아닌 아티스트)면 maxSelect null, songs 빈 목록\n\n" +
                     "비공개(오픈 예정) 공연이면 403.")
     @ApiResponses({
             @ApiResponse(responseCode = "200", description = "조회 성공"),
@@ -132,7 +132,7 @@ public class SetlistController {
     })
     public ResponseEntity<CommonResponse<SetlistCandidatesResponse>> candidates(
             @Parameter(description = "콘서트 PK") @PathVariable Long concertId,
-            @Parameter(description = "출연 정보 PK - 단독 공연은 공연 상세의 performanceId, 페스티벌은 라인업의 lineupId(헤드라이너)") @PathVariable Long performanceId) {
+            @Parameter(description = "출연 정보 PK - 단독 공연은 공연 상세의 performanceId, 페스티벌은 라인업의 lineupId(setlistVoteEnabled=true)") @PathVariable Long performanceId) {
         return ResponseEntity.ok(CommonResponse.success(voteService.candidates(concertId, performanceId)));
     }
 }

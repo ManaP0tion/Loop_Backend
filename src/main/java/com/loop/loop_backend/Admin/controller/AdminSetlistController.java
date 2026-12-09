@@ -24,13 +24,13 @@ import org.springframework.web.bind.annotation.*;
 import java.util.List;
 
 /**
- * 셋리스트 관리(AD-07) - 출연 정보(단독 공연·페스티벌 헤드라이너) 단위. 지난 셋리스트(RECENT·PREVIOUS_VISIT)와 실제 셋리스트(ACTUAL)를 같은 방식으로 입력한다.
+ * 셋리스트 관리(AD-07) - 출연 정보(단독 공연·페스티벌 셋리 투표 대상) 단위. 지난 셋리스트(RECENT·PREVIOUS_VISIT)와 실제 셋리스트(ACTUAL)를 같은 방식으로 입력한다.
  * 응답은 항상 그 출연 정보의 셋리스트 전체(최근 공연 → 지난 내한 → 실제 순).
  */
 @RestController
 @RequestMapping("/api/admin/concerts/{concertId}/performances/{performanceId}/setlists")
 @RequiredArgsConstructor
-@Tag(name = "Admin Setlist", description = "셋리스트 관리 (ADMIN 전용). 출연 정보 단위 - 단독 공연은 공연 상세의 performanceId, 페스티벌은 헤드라이너 라인업의 lineupId. " +
+@Tag(name = "Admin Setlist", description = "셋리스트 관리 (ADMIN 전용). 출연 정보 단위 - 단독 공연은 공연 상세의 performanceId, 페스티벌은 셋리 투표 대상 라인업의 lineupId. " +
         "지난 셋리스트(RECENT 최근 공연 / PREVIOUS_VISIT 지난 내한, 최대 2건)와 실제 셋리스트(ACTUAL)를 " +
         "곡 목록에서 골라 순서대로 저장한다. 응답은 항상 그 출연 정보의 셋리스트 전체.")
 public class AdminSetlistController {
@@ -57,7 +57,7 @@ public class AdminSetlistController {
 
     @GetMapping("/previous-actuals")
     @Operation(summary = "이전 실제 셋리스트 불러오기",
-            description = "지난 셋리스트 입력 화면의 '불러오기'용. 같은 아티스트의 **다른** 공연(단독·페스티벌 헤드라이너, 비공개 포함)에 " +
+            description = "지난 셋리스트 입력 화면의 '불러오기'용. 같은 아티스트의 **다른** 공연(단독·페스티벌 셋리 투표 대상, 비공개 포함)에 " +
                     "저장된 실제 셋리스트를 공연일 최신순으로 최대 10건 준다.\n\n" +
                     "고른 항목의 tourName·performedOn·venueName·songs로 입력 폼을 채우고, 관리자가 확인·수정한 뒤 " +
                     "`PUT .../setlists/{RECENT|PREVIOUS_VISIT}`로 저장한다(복사 - 원본과 연결되지 않음). " +
@@ -85,7 +85,7 @@ public class AdminSetlistController {
     @ApiResponses({
             @ApiResponse(responseCode = "200", description = "저장 성공"),
             @ApiResponse(responseCode = "400",
-                    description = "페스티벌 비헤드라이너, 지난 셋리스트 날짜·장소 누락, " +
+                    description = "페스티벌의 셋리 투표 대상이 아닌 아티스트, 지난 셋리스트 날짜·장소 누락, " +
                             "곡 없음, 출연 아티스트의 곡이 아님, 잘못된 type",
                     content = @Content(examples = @ExampleObject(value = INVALID_INPUT_EXAMPLE))),
             @ApiResponse(responseCode = "404", description = "출연 정보 없음 - PERFORMANCE_NOT_FOUND")

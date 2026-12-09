@@ -34,15 +34,15 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 // 관리자 라인업 API 요청·응답 요구사항(AD-04, BE-13):
-// - 필수값(day, direction, headliner)이 없거나 형식이 틀리면 400이고 서비스까지 가지 않는다.
+// - 필수값(day, direction, headliner, enabled)이 없거나 형식이 틀리면 400이고 서비스까지 가지 않는다.
 // - 응답은 항상 라인업 전체 목록. 중복 409, 없는 항목 404, 도메인 규칙 위반 400.
 // - 추가·DAY 변경·삭제는 관리자 접근 기록을 남긴다.
 class AdminLineupControllerTest {
 
     private static final String BASE = "/api/admin/concerts/{concertId}/lineup";
     private static final List<LineupItemResponse> LIST = List.of(
-            new LineupItemResponse(10L, 3L, "YOASOBI", "요아소비", "https://img/yoasobi.png", Nationality.JP, List.of(1), true, 1, 12),
-            new LineupItemResponse(11L, 4L, "Yuuri", null, null, Nationality.JP, List.of(2, 3), false, 2, null));
+            new LineupItemResponse(10L, 3L, "YOASOBI", "요아소비", "https://img/yoasobi.png", Nationality.JP, List.of(1), true, true, 1, 12),
+            new LineupItemResponse(11L, 4L, "Yuuri", null, null, Nationality.JP, List.of(2, 3), false, false, 2, null));
 
     private MockMvc mockMvc;
     private LineupService service;
@@ -78,6 +78,8 @@ class AdminLineupControllerTest {
                 .andExpect(jsonPath("$.data[0].days[0]").value(1))
                 .andExpect(jsonPath("$.data[1].days[1]").value(3))
                 .andExpect(jsonPath("$.data[0].headliner").value(true))
+                .andExpect(jsonPath("$.data[0].setlistVoteEnabled").value(true))
+                .andExpect(jsonPath("$.data[1].setlistVoteEnabled").value(false))
                 .andExpect(jsonPath("$.data[0].displayOrder").value(1))
                 .andExpect(jsonPath("$.data[0].expectedSongCount").value(12))
                 .andExpect(jsonPath("$.data[1].name").value("Yuuri"));
@@ -249,6 +251,38 @@ class AdminLineupControllerTest {
 
         verify(service, times(1)).changeHeadliner(anyLong(), anyLong(), anyBoolean());
         verify(service).changeHeadliner(1L, 10L, true);
+    }
+
+    @Test
+    @DisplayName("셋리 투표 켜기/끄기 요청은 서비스로 전달되고 라인업 전체를 반환하며, enabled가 없으면 400이다")
+    void changeSetlistVote_DelegatesAndRequiresEnabled() throws Exception {
+        when(service.changeSetlistVote(1L, 11L, true)).thenReturn(LIST);
+
+        mockMvc.perform(patch(BASE + "/{lineupId}/setlist-vote", 1L, 11L).contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"enabled\": true}"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.length()").value(2));
+        mockMvc.perform(patch(BASE + "/{lineupId}/setlist-vote", 1L, 11L).contentType(MediaType.APPLICATION_JSON)
+                        .content("{}"))
+                .andExpect(status().isBadRequest());
+
+        verify(service, times(1)).changeSetlistVote(anyLong(), anyLong(), anyBoolean());
+        verify(service).changeSetlistVote(1L, 11L, true);
+    }
+
+    @Test
+    @DisplayName("셋리 투표 대상이 3명을 넘거나 헤드라이너를 끄는 등 규칙 위반은 400, 셋리스트·투표가 있으면 409다")
+    void changeSetlistVote_WhenRuleViolated_Returns400Or409() throws Exception {
+        when(service.changeSetlistVote(1L, 11L, true)).thenThrow(new IllegalArgumentException("셋리 투표 대상은 최대 3명"));
+        when(service.changeSetlistVote(1L, 12L, false))
+                .thenThrow(new BusinessException(ErrorCode.PERFORMANCE_HAS_SETLIST_DATA));
+
+        mockMvc.perform(patch(BASE + "/{lineupId}/setlist-vote", 1L, 11L).contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"enabled\": true}"))
+                .andExpect(status().isBadRequest());
+        mockMvc.perform(patch(BASE + "/{lineupId}/setlist-vote", 1L, 12L).contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"enabled\": false}"))
+                .andExpect(status().isConflict());
     }
 
     // ---------- 헤드라이너 예상 셋리스트 ----------

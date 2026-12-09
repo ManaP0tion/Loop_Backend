@@ -13,9 +13,10 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 // 출연 정보 규칙:
 // - 단독 공연 출연 정보는 DAY 1·헤드라이너로 만들어지고 항상 셋리스트 대상이다. 페스티벌에는 만들 수 없다.
-// - 페스티벌 라인업은 헤드라이너만 셋리스트 대상이다.
+// - 페스티벌 라인업은 헤드라이너(자동 포함)이거나 관리자가 셋리 투표를 켠 아티스트가 셋리스트 대상이다.
+//   헤드라이너는 셋리 투표를 끌 수 없고, 셋리 투표는 페스티벌에서만 정한다.
 // - 예상 곡 수는 1 이상, null이면 비운다.
-// - 예상 곡 수 기본값은 만들 때 저장한다: 내한(단독) 공연 25곡, 페스티벌은 헤드라이너로 지정할 때 비어 있으면 20곡.
+// - 예상 곡 수 기본값은 만들 때 저장한다: 내한(단독) 공연 25곡, 페스티벌은 셋리 투표 대상이 될 때(헤드라이너 지정·셋리 투표 켜기) 비어 있으면 20곡.
 class PerformanceTest {
 
     private static final Artist YUURI = Artist.builder().name("Yuuri").build();
@@ -49,8 +50,8 @@ class PerformanceTest {
     }
 
     @Test
-    @DisplayName("페스티벌 라인업은 헤드라이너일 때만 셋리스트 대상이다")
-    void isSetlistTarget_WhenFestival_TrueOnlyForHeadliner() {
+    @DisplayName("페스티벌 라인업은 헤드라이너면 셋리스트 대상이다")
+    void isSetlistTarget_WhenFestivalHeadliner_True() {
         // given
         Performance lineup = Performance.builder().concert(festival()).artist(YUURI).day(2).displayOrder(1).build();
 
@@ -106,5 +107,57 @@ class PerformanceTest {
 
         // then
         assertThat(lineup.getExpectedSongCount()).isEqualTo(12);
+    }
+
+    @Test
+    @DisplayName("페스티벌 라인업은 헤드라이너가 아니어도 셋리 투표를 켜면 셋리스트 대상이고, 끄면 빠진다")
+    void isSetlistTarget_WhenSetlistVoteEnabled_True() {
+        // given
+        Performance lineup = Performance.builder().concert(festival()).artist(YUURI).day(1).displayOrder(1).build();
+
+        // when & then
+        lineup.changeSetlistVoteEnabled(true);
+        assertThat(lineup.isSetlistTarget()).isTrue();
+        lineup.changeSetlistVoteEnabled(false);
+        assertThat(lineup.isSetlistTarget()).isFalse();
+    }
+
+    @Test
+    @DisplayName("셋리 투표를 켤 때 예상 곡 수가 비어 있으면 20곡이 되고, 이미 정한 값은 그대로다")
+    void changeSetlistVoteEnabled_WhenEnabling_FillsExpectedSongCount20OnlyIfEmpty() {
+        // given
+        Performance empty = Performance.builder().concert(festival()).artist(YUURI).day(1).displayOrder(1).build();
+        Performance set = Performance.builder().concert(festival()).artist(YUURI).day(1).displayOrder(2).build();
+        set.changeExpectedSongCount(12);
+
+        // when
+        empty.changeSetlistVoteEnabled(true);
+        set.changeSetlistVoteEnabled(true);
+
+        // then
+        assertThat(empty.getExpectedSongCount()).isEqualTo(20);
+        assertThat(set.getExpectedSongCount()).isEqualTo(12);
+    }
+
+    @Test
+    @DisplayName("헤드라이너는 항상 셋리 투표 대상이라 셋리 투표를 끌 수 없다")
+    void changeSetlistVoteEnabled_WhenDisablingHeadliner_ThrowsInvalidInput() {
+        // given
+        Performance lineup = Performance.builder().concert(festival()).artist(YUURI).day(1).displayOrder(1).build();
+        lineup.changeHeadliner(true);
+
+        // when & then
+        assertThatThrownBy(() -> lineup.changeSetlistVoteEnabled(false)).isInstanceOf(IllegalArgumentException.class);
+        assertThat(lineup.isSetlistTarget()).isTrue();
+    }
+
+    @Test
+    @DisplayName("단독 공연 출연 정보에는 셋리 투표를 정할 수 없다(항상 대상)")
+    void changeSetlistVoteEnabled_WhenSoloConcert_ThrowsInvalidInput() {
+        // given
+        Performance performance = Performance.solo(solo(), YUURI);
+
+        // when & then
+        assertThatThrownBy(() -> performance.changeSetlistVoteEnabled(true)).isInstanceOf(IllegalArgumentException.class);
     }
 }

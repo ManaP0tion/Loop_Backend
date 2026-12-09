@@ -16,7 +16,7 @@ public interface SetlistVoteRepository extends JpaRepository<SetlistVote, Long> 
 
     long countByPerformanceId(Long performanceId);
 
-    // 출연 정보 삭제·헤드라이너 해제 가드(SetlistDataGuard)
+    // 출연 정보 삭제·셋리 투표 대상에서 빼기 가드(SetlistDataGuard)
     boolean existsByPerformanceId(Long performanceId);
 
     boolean existsByPerformanceIdIn(Collection<Long> performanceIds);

@@ -52,7 +52,7 @@ public class AdminAiJobController {
                     "|---|---|---|\n" +
                     "| `CONCERT_ENRICH` | 모든 공연 | 티켓 정보(선예매·일반 예매 등) |\n" +
                     "| `FESTIVAL_LINEUP` | 페스티벌, 시작일 있음 | DAY별 라인업 |\n" +
-                    "| `SETLIST_ACTUAL` | 출연 정보 1개(`performanceId` 필수). 페스티벌은 헤드라이너만, 시작일 있음 | 실제 셋리스트(곡 순서, Loop 곡이면 songId) |\n\n" +
+                    "| `SETLIST_ACTUAL` | 출연 정보 1개(`performanceId` 필수). 페스티벌은 셋리 투표 대상만, 시작일 있음 | 실제 셋리스트(곡 순서, Loop 곡이면 songId) |\n\n" +
                     "같은 공연·종류(셋리스트는 출연 정보까지)의 작업이 대기 중이거나 처리 중이면 새로 만들지 않고 그 작업 ID를 돌려준다(유료 호출 중복 방지). " +
                     "셋리스트 결과는 자동 저장하지 않는다 - 첫 저장 때 결과 메일이 나가므로 관리자가 확인 후 기존 셋리스트 저장 API로 저장한다. " +
                     "실패 후 다시 시도하려면 이 API를 다시 부른다.")
@@ -61,7 +61,7 @@ public class AdminAiJobController {
             @ApiResponse(responseCode = "400",
                     description = "AI_JOB_FESTIVAL_ONLY(단독 공연에 라인업), AI_JOB_START_DATE_REQUIRED(라인업·셋리스트인데 시작일 없음), " +
                             "AI_JOB_PERFORMANCE_REQUIRED(셋리스트인데 performanceId 없음), " +
-                            "AI_JOB_PERFORMANCE_NOT_IN_CONCERT(그 공연의 출연 정보가 아님), AI_JOB_HEADLINER_ONLY(페스티벌 헤드라이너가 아님)",
+                            "AI_JOB_PERFORMANCE_NOT_IN_CONCERT(그 공연의 출연 정보가 아님), AI_JOB_HEADLINER_ONLY(페스티벌 셋리 투표 대상이 아님)",
                     content = @Content(examples = @ExampleObject(value = UNSUPPORTED_EXAMPLE))),
             @ApiResponse(responseCode = "404", description = "공연 없음")
     })
