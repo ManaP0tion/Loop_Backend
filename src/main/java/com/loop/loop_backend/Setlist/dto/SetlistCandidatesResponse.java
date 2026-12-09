@@ -14,7 +14,7 @@ public record SetlistCandidatesResponse(
                 types = {"integer", "null"})
         Integer maxSelect,
 
-        @Schema(description = "투표 마감 여부(공연 시작일 00:00 KST부터 true)", requiredMode = Schema.RequiredMode.REQUIRED)
+        @Schema(description = "투표 마감 여부(단독 공연은 첫날 시작 1시간 전, 시각 미정·페스티벌은 시작일 00:00 KST부터 true)", requiredMode = Schema.RequiredMode.REQUIRED)
         boolean votingClosed,
 
         @Schema(description = "후보 곡 전체(정렬 순번대로)", requiredMode = Schema.RequiredMode.REQUIRED)
