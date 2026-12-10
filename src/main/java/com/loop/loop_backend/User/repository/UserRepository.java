@@ -65,6 +65,23 @@ public interface UserRepository extends JpaRepository<User, Long> {
         """)
     int purgeWithdrawnPii(@Param("status") Status status, @Param("now") LocalDateTime now);
 
+    // 가입 미완료 계정: 약관 동의 미완료 또는 이메일 미인증이면서 생성일이 cutoff 이전인 활성 계정
+    @Query("""
+        select u from User u
+        where u.status = :status
+          and u.createdAt < :cutoff
+          and (u.agreementsCompleted = false or u.email is null)
+        """)
+    List<User> findIncompleteRegistrations(@Param("status") Status status, @Param("cutoff") LocalDateTime cutoff);
+
+    // 약관 동의 완료인데 termsVersion이 비어 있는 기존 회원을 일괄 backfill (1회성 마이그레이션)
+    @Modifying(clearAutomatically = true)
+    @Query("""
+        update User u set u.termsVersion = :version
+        where u.agreementsCompleted = true and u.termsVersion is null
+        """)
+    int backfillTermsVersion(@Param("version") String version);
+
     // 새 공연 알림(NO.47) 수신자: 설정 ON + 이메일 인증(email 존재) + 활동 중. 정지·탈퇴 계정은 받지 않는다.
     @Query("""
         select new com.loop.loop_backend.User.repository.MailRecipient(u.email, u.nickname)

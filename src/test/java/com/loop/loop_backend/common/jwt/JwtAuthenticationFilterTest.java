@@ -51,7 +51,7 @@ class JwtAuthenticationFilterTest {
     private static User user(Role role, boolean agreed, boolean emailVerified) {
         User user = User.builder().role(role).build();
         ReflectionTestUtils.setField(user, "id", USER_ID);
-        if (agreed) user.agreeToTerms(true, true, true, false);
+        if (agreed) user.agreeToTerms(true, true, true, false, "v2");
         if (emailVerified) user.verifyEmail("user@example.com");
         return user;
     }
