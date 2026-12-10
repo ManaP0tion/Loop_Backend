@@ -2,6 +2,7 @@ plugins {
     id 'java'
     id 'org.springframework.boot' version '3.5.15'
     id 'io.spring.dependency-management' version '1.1.7'
+    id 'io.sentry.jvm.gradle' version '6.28.0'
 }
 
 group = 'com.Loop'
@@ -51,10 +52,21 @@ dependencies {
 
     implementation 'software.amazon.awssdk:s3:2.32.18'
 
+    implementation 'io.sentry:sentry-spring-boot-starter-jakarta:8.67.0'
+    implementation 'io.sentry:sentry-logback:8.67.0'
+
 }
 
 jar {
     enabled = false
+}
+
+// CI(deploy 워크플로)에서 SENTRY_AUTH_TOKEN이 있을 때만 소스 번들을 올린다. 로컬 빌드는 업로드 안 함
+sentry {
+    includeSourceContext = System.getenv('SENTRY_AUTH_TOKEN') != null
+    org = 'loop-ib'
+    projectName = 'loop-server'
+    authToken = System.getenv('SENTRY_AUTH_TOKEN')
 }
 
 tasks.named('test') {

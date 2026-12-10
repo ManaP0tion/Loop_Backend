@@ -23,6 +23,8 @@ jobs:
 
       - name: Build with Gradle
         run: ./gradlew build -x test --no-daemon
+        env:
+          SENTRY_AUTH_TOKEN: ${{ secrets.SENTRY_AUTH_TOKEN }}
 
       - name: Copy jar to DEV EC2
         uses: appleboy/scp-action@v0.1.7
