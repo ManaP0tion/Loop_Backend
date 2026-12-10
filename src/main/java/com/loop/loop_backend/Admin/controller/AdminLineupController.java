@@ -1,11 +1,15 @@
 package com.loop.loop_backend.Admin.controller;
 
 import com.loop.loop_backend.Admin.service.AdminAccessLogService;
-import com.loop.loop_backend.Lineup.dto.LineupItemResponse;
+import com.loop.loop_backend.Artist.domain.Nationality;
+import com.loop.loop_backend.Artist.repository.ArtistRepository;
 import com.loop.loop_backend.Lineup.dto.LineupAddRequest;
+import com.loop.loop_backend.Lineup.dto.LineupItemResponse;
 import com.loop.loop_backend.Lineup.dto.LineupPatchRequests;
 import com.loop.loop_backend.Lineup.service.LineupService;
+import com.loop.loop_backend.common.exception.BusinessException;
 import com.loop.loop_backend.common.exception.CommonResponse;
+import com.loop.loop_backend.common.exception.ErrorCode;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.Parameter;
 import io.swagger.v3.oas.annotations.media.Content;
@@ -16,10 +20,22 @@ import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
+import org.apache.commons.csv.CSVFormat;
+import org.apache.commons.csv.CSVRecord;
+import org.apache.commons.io.input.BOMInputStream;
+import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
+import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.bind.annotation.*;
+import org.springframework.web.multipart.MultipartFile;
 
+import java.io.IOException;
+import java.io.InputStreamReader;
+import java.io.Reader;
+import java.io.UncheckedIOException;
+import java.nio.charset.StandardCharsets;
+import java.util.ArrayList;
 import java.util.List;
 
 /**
@@ -44,6 +60,7 @@ public class AdminLineupController {
             "{\"success\":false,\"message\":\"셋리스트나 투표가 있는 출연 정보는 지우거나 셋리 투표 대상에서 뺄 수 없습니다.\",\"code\":409}";
 
     private final LineupService lineupService;
+    private final ArtistRepository artistRepository;
     private final AdminAccessLogService accessLog;
 
     @GetMapping
@@ -206,5 +223,84 @@ public class AdminLineupController {
             @Valid @RequestBody LineupPatchRequests.SetlistVote body) {
         return ResponseEntity.ok(CommonResponse.success(
                 lineupService.changeSetlistVote(concertId, lineupId, body.enabled())));
+    }
+
+    // ================= CSV 업로드 =================
+
+    public record LineupCsvResult(int added, int skipped, List<Long> failedRows) {}
+
+    @PostMapping(value = "/csv", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
+    @Operation(summary = "라인업 CSV 업로드",
+            description = "UTF-8(BOM 허용). 헤더: name(필수), day(필수, 숫자), nationality(JP/KR/OVERSEAS, 생략 가능). "
+                    + "이름이 아티스트 DB에 1건 있으면 그 아티스트로 연결하고, 없으면 새로 등록한다. "
+                    + "같은 이름이 여럿이면 그 행은 실패. 이미 같은 DAY에 있으면 건너뛴다(skipped).")
+    @Transactional
+    public ResponseEntity<CommonResponse<LineupCsvResult>> importLineupCsv(
+            @AuthenticationPrincipal Long adminId, HttpServletRequest req,
+            @Parameter(description = "공연 PK") @PathVariable Long concertId,
+            @RequestPart("file") MultipartFile file) throws IOException {
+
+        if (file.isEmpty()) throw new BusinessException(ErrorCode.EMPTY_FILE);
+        int added = 0, skipped = 0;
+        List<Long> failedRows = new ArrayList<>();
+
+        CSVFormat format = CSVFormat.DEFAULT.builder()
+                .setHeader().setSkipHeaderRecord(true).setTrim(true).setIgnoreEmptyLines(true).build();
+        try (Reader reader = new InputStreamReader(
+                BOMInputStream.builder().setInputStream(file.getInputStream()).get(), StandardCharsets.UTF_8)) {
+            for (CSVRecord r : format.parse(reader)) {
+                String name = csvColumn(r, "name").trim();
+                String dayStr = csvColumn(r, "day").trim();
+                String nat = csvColumn(r, "nationality").trim();
+                if (name.isEmpty() || dayStr.isEmpty()) {
+                    failedRows.add(r.getRecordNumber());
+                    continue;
+                }
+                int day;
+                try { day = Integer.parseInt(dayStr); } catch (NumberFormatException e) {
+                    failedRows.add(r.getRecordNumber());
+                    continue;
+                }
+                Nationality nationality = null;
+                if (!nat.isEmpty()) {
+                    try { nationality = Nationality.valueOf(nat); } catch (IllegalArgumentException e) {
+                        failedRows.add(r.getRecordNumber());
+                        continue;
+                    }
+                }
+                try {
+                    // DB에 이름이 1건 → artistIds 모드, 0건 → 직접 입력 모드, 2건 이상 → 실패
+                    var found = artistRepository.findAllByName(name);
+                    LineupAddRequest addReq;
+                    if (found.size() == 1) {
+                        addReq = new LineupAddRequest(day, List.of(found.get(0).getId()), null, null, null);
+                    } else if (found.isEmpty()) {
+                        addReq = new LineupAddRequest(day, null, name, null, nationality);
+                    } else {
+                        failedRows.add(r.getRecordNumber());
+                        continue;
+                    }
+                    lineupService.add(concertId, addReq);
+                    added++;
+                } catch (BusinessException e) {
+                    if (e.getErrorCode() == ErrorCode.DUPLICATE_LINEUP) {
+                        skipped++;
+                    } else {
+                        failedRows.add(r.getRecordNumber());
+                    }
+                } catch (IllegalArgumentException e) {
+                    failedRows.add(r.getRecordNumber());
+                }
+            }
+        } catch (IllegalArgumentException | IllegalStateException | UncheckedIOException e) {
+            throw new BusinessException(ErrorCode.INVALID_REQUEST_FORMAT);
+        }
+        accessLog.log(adminId, req, "IMPORT_LINEUP_CSV", "CONCERT", concertId,
+                "라인업 CSV: 추가 " + added + ", 건너뜀 " + skipped + ", 실패 " + failedRows.size());
+        return ResponseEntity.ok(CommonResponse.success(new LineupCsvResult(added, skipped, failedRows)));
+    }
+
+    private static String csvColumn(CSVRecord r, String name) {
+        return r.isMapped(name) && r.isSet(name) ? r.get(name) : "";
     }
 }

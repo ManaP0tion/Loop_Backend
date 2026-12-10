@@ -22,7 +22,7 @@ class KopisTicketVendorsTest {
         assertThat(KopisTicketVendors.toGeneralSaleVendors(kopis)).containsExactly(
                 new TicketVendorInfo("NOL", "https://nol"),
                 new TicketVendorInfo("멜론티켓", "https://melon"),
-                new TicketVendorInfo("예스24", "https://yes24"),
+                new TicketVendorInfo("YES24 티켓", "https://yes24"),
                 new TicketVendorInfo("티켓링크", "https://link"));
     }
 

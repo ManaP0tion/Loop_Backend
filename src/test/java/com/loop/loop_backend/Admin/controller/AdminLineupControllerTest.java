@@ -1,6 +1,7 @@
 package com.loop.loop_backend.Admin.controller;
 
 import com.loop.loop_backend.Artist.domain.Nationality;
+import com.loop.loop_backend.Artist.repository.ArtistRepository;
 import com.loop.loop_backend.Admin.service.AdminAccessLogService;
 import com.loop.loop_backend.Lineup.dto.LineupAddRequest;
 import com.loop.loop_backend.Lineup.dto.LineupItemResponse;
@@ -46,13 +47,15 @@ class AdminLineupControllerTest {
 
     private MockMvc mockMvc;
     private LineupService service;
+    private ArtistRepository artistRepository;
     private AdminAccessLogService accessLog;
 
     @BeforeEach
     void setUp() {
         service = mock(LineupService.class);
+        artistRepository = mock(ArtistRepository.class);
         accessLog = mock(AdminAccessLogService.class);
-        mockMvc = MockMvcBuilders.standaloneSetup(new AdminLineupController(service, accessLog))
+        mockMvc = MockMvcBuilders.standaloneSetup(new AdminLineupController(service, artistRepository, accessLog))
                 .setControllerAdvice(new GlobalExceptionHandler())
                 .setCustomArgumentResolvers(new AuthenticationPrincipalArgumentResolver())
                 .build();

@@ -393,6 +393,17 @@ public class AdminController {
         return ResponseEntity.ok(CommonResponse.success(ArtistRow.of(a)));
     }
 
+    @PatchMapping("/artists/{id}/auto-fetch")
+    @Transactional
+    public ResponseEntity<CommonResponse<ArtistRow>> toggleAutoFetch(
+            @PathVariable Long id, @RequestBody AutoFetchReq body) {
+        Artist a = artistRepository.findById(id).orElseThrow(() -> new BusinessException(ErrorCode.ARTIST_NOT_FOUND));
+        a.updateAutoFetch(body.autoFetchConcerts());
+        return ResponseEntity.ok(CommonResponse.success(ArtistRow.of(a)));
+    }
+
+    public record AutoFetchReq(boolean autoFetchConcerts) {}
+
     // 관련 상품은 아티스트 수정(PUT)과 분리 - PUT은 통째로 교체라 상품 없이 보내면 상품이 지워지고, 목록 API에 붙이면 아티스트 수만큼 쿼리가 늘어난다.
     @GetMapping("/artists/{id}/products")
     @Operation(summary = "아티스트 관련 상품 조회", description = "입력한 순서대로. 이 아티스트의 공연 상세에 같은 목록이 나간다")
@@ -887,12 +898,14 @@ public class AdminController {
     public record InquiryStatusReq(InquiryStatus status) {}
 
     public record ArtistRow(Long id, String name, String baseName, String nameKo, String nameAlias,
-                            String imageUrl, Nationality nationality, Long itunesArtistId,
+                            String imageUrl, Nationality nationality, boolean autoFetchConcerts,
+                            Long itunesArtistId,
                             String artistViewUrl, String itunesArtistName, boolean itunesAutoLinked,
                             String instagramUrl, String xUrl, String homepageUrl) {
         static ArtistRow of(Artist a) {
             return new ArtistRow(a.getId(), a.getName(), a.getBaseName(), a.getNameKo(),
-                    a.getNameAlias(), a.getImageUrl(), a.getNationality(), a.getItunesArtistId(),
+                    a.getNameAlias(), a.getImageUrl(), a.getNationality(), a.isAutoFetchConcerts(),
+                    a.getItunesArtistId(),
                     a.getArtistViewUrl(), a.getItunesArtistName(), a.isItunesAutoLinked(),
                     a.getInstagramUrl(), a.getXUrl(), a.getHomepageUrl());
         }
