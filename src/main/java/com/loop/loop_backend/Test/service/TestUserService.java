@@ -62,7 +62,7 @@ public class TestUserService {
         user.completeOnboarding(finalNickname, null, null);
         // 약관 동의·이메일 인증 전 유저는 JWT 필터가 대부분의 API를 막으므로 테스트 유저는 가입을 마친 상태로 만든다.
         // 이메일은 발송되지 않는 가짜 주소(.invalid)이고, 반송을 피하려고 알림 메일은 모두 끈다
-        user.agreeToTerms(true, true, true, false);
+        user.agreeToTerms(true, true, true, false, "v2");
         user.verifyEmail(loginId + "@test.invalid");
         user.updateNotificationSettings(false, false, false, false);
         user.assignEmailCredentials(loginId, passwordEncoder.encode(plainPassword));
