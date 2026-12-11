@@ -67,6 +67,8 @@ sentry {
     org = 'loop-ib'
     projectName = 'loop-server'
     authToken = System.getenv('SENTRY_AUTH_TOKEN')
+    // starter가 core를 같은 버전으로 가져온다. 자동 설치를 켜면 플러그인 기본 버전(8.66.0)이 섞여 기동 실패
+    autoInstallation { enabled = false }
 }
 
 tasks.named('test') {
