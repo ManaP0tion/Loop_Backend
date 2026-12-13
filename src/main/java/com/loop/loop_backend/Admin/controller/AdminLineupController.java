@@ -26,7 +26,6 @@ import org.apache.commons.io.input.BOMInputStream;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
-import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.bind.annotation.*;
 import org.springframework.web.multipart.MultipartFile;
 
@@ -234,7 +233,7 @@ public class AdminLineupController {
             description = "UTF-8(BOM 허용). 헤더: name(필수), day(필수, 숫자), nationality(JP/KR/OVERSEAS, 생략 가능). "
                     + "이름이 아티스트 DB에 1건 있으면 그 아티스트로 연결하고, 없으면 새로 등록한다. "
                     + "같은 이름이 여럿이면 그 행은 실패. 이미 같은 DAY에 있으면 건너뛴다(skipped).")
-    @Transactional
+    // 트랜잭션은 행마다 lineupService.add가 연다. 여기서 묶으면 한 행의 실패가 rollback-only를 남겨 전체가 500이 된다.
     public ResponseEntity<CommonResponse<LineupCsvResult>> importLineupCsv(
             @AuthenticationPrincipal Long adminId, HttpServletRequest req,
             @Parameter(description = "공연 PK") @PathVariable Long concertId,
