@@ -18,7 +18,8 @@ import java.util.TreeSet;
 
 /**
  * 공연의 아티스트별 출연 정보. 셋리스트·투표가 여기에 붙는다.
- * - 페스티벌: 라인업 한 항목(AD-04). 페스티벌 페이지 라인업과 동행 '꼭 보고 싶은 무대'의 원본. 헤드라이너만 셋리스트 대상.
+ * - 페스티벌: 라인업 한 항목(AD-04). 페스티벌 페이지 라인업과 동행 '꼭 보고 싶은 무대'의 원본.
+ *   셋리스트·투표 대상은 헤드라이너(자동 포함)와 관리자가 셋리 투표를 켠 아티스트, 합쳐서 최대 3명(LineupService가 검사).
  * - 단독 공연: 공연 아티스트로 1건(DAY 1, 헤드라이너). 관리자가 따로 만들지 않고 PerformanceSync가 Concert.artist에 맞춘다.
  * 이름·이미지는 Artist 값을 그대로 쓴다. 공연당 아티스트 1건 - 여러 DAY에 나와도 셋리스트·투표는 아티스트당 하나다(PM 확정).
  * 출연 DAY는 days(performance_days)에 둔다. DAY는 날짜가 아니라 1부터 세는 번호 - 동행 WatchDay(ordinal + 1)와 그대로 비교하려고.
@@ -60,19 +61,26 @@ public class Performance {
     @Column(name = "headliner", nullable = false)
     private boolean headliner;
 
+    /**
+     * 관리자가 켠 셋리 투표(페스티벌의 셋리 투표 대상이 아닌 아티스트용). 헤드라이너는 이 값과 관계없이 셋리 투표 대상이라
+     * 화면에 내려줄 때는 isSetlistTarget()을 쓴다. 헤드라이너를 해제하면 이 값이 남아 있을 때만 대상으로 남는다.
+     */
+    @Column(name = "setlist_vote_enabled", nullable = false, columnDefinition = "boolean default false")
+    private boolean setlistVoteEnabled;
+
     // 전체 탭 노출 순서. 새 항목은 맨 뒤
     @Column(name = "display_order", nullable = false)
     private int displayOrder;
 
     /** 내한(단독) 공연 출연 정보를 만들 때 넣는 예상 곡 수. 관리자가 값을 주면 그 값으로 바뀐다. */
     public static final int DEFAULT_SOLO_SONG_COUNT = 25;
-    /** 페스티벌 라인업 항목을 헤드라이너로 지정할 때 비어 있으면 넣는 예상 곡 수. */
+    /** 페스티벌 라인업 항목이 셋리 투표 대상이 될 때(헤드라이너 지정·셋리 투표 켜기) 비어 있으면 넣는 예상 곡 수. */
     public static final int DEFAULT_HEADLINER_SONG_COUNT = 20;
 
     /**
      * 예상 곡 수(n). 셋리스트 운영 기준(최대 선택 곡 수, 하이라이트 개수, 적중률 상위 n곡).
-     * 만들 때(단독)·헤드라이너 지정 때(페스티벌) 기본값을 저장해 어드민 화면과 실제 동작이 같게 한다.
-     * null은 이 규칙 전에 만든 출연 정보나 관리자가 비운 헤드라이너 - 셋리스트는 안전망 기본값(SetlistRules)을 쓴다.
+     * 만들 때(단독)·셋리 투표 대상이 될 때(페스티벌) 기본값을 저장해 어드민 화면과 실제 동작이 같게 한다.
+     * null은 이 규칙 전에 만든 출연 정보나 관리자가 비운 값 - 셋리스트는 안전망 기본값(SetlistRules)을 쓴다.
      */
     @Column(name = "expected_song_count")
     private Integer expectedSongCount;
@@ -104,9 +112,9 @@ public class Performance {
         return p;
     }
 
-    /** 셋리스트·투표 대상: 단독 공연은 항상, 페스티벌은 헤드라이너만. */
+    /** 셋리스트·투표 대상: 단독 공연은 항상, 페스티벌은 헤드라이너이거나 셋리 투표를 켠 아티스트. */
     public boolean isSetlistTarget() {
-        return !concert.isFestival() || headliner;
+        return !concert.isFestival() || headliner || setlistVoteEnabled;
     }
 
     public boolean hasDay(int day) {
@@ -141,7 +149,26 @@ public class Performance {
     /** 헤드라이너로 지정할 때 예상 곡 수가 비어 있으면 기본값을 넣는다. 해제해도 값은 남긴다(다시 지정하면 그대로 쓴다). */
     public void changeHeadliner(boolean headliner) {
         this.headliner = headliner;
-        if (headliner && expectedSongCount == null) {
+        if (headliner) fillDefaultSongCount();
+    }
+
+    /**
+     * 셋리 투표 켜기/끄기(페스티벌 라인업). 헤드라이너는 항상 대상이라 끌 수 없다(400).
+     * 켤 때 예상 곡 수가 비어 있으면 기본값을 넣고, 꺼도 값은 남긴다. 인원 제한·셋리스트 데이터 검사는 LineupService가 한다.
+     */
+    public void changeSetlistVoteEnabled(boolean enabled) {
+        if (!concert.isFestival()) {
+            throw new IllegalArgumentException("셋리 투표는 페스티벌 라인업에서만 정한다");
+        }
+        if (!enabled && headliner) {
+            throw new IllegalArgumentException("헤드라이너는 항상 셋리 투표 대상이다");
+        }
+        this.setlistVoteEnabled = enabled;
+        if (enabled) fillDefaultSongCount();
+    }
+
+    private void fillDefaultSongCount() {
+        if (expectedSongCount == null) {
             expectedSongCount = DEFAULT_HEADLINER_SONG_COUNT;
         }
     }

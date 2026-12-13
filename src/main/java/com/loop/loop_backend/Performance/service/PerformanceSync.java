@@ -14,7 +14,7 @@ import java.util.List;
  * 공연을 저장·수정한 뒤 출연 정보를 공연에 맞춘다. Concert는 출연 정보를 모르므로 공연을 바꾸는 모든 경로가 이걸 부른다
  * (관리자 공연 등록·수정, 예전 공연 등록·수정 API, KOPIS 승인). 바뀐 게 없으면 지워지거나 바뀌는 행이 없다.
  * - 유형이 바뀌면 기존 출연 정보를 모두 지운다(페스티벌 라인업과 단독 공연 출연 정보는 서로 다른 데이터).
- * - 페스티벌: 기간이 줄면 범위를 벗어난 출연 DAY를 빼고, DAY가 하나도 남지 않은 출연 정보는 지운다. 예상 곡 수는 라인업에서 헤드라이너별로 정한다.
+ * - 페스티벌: 기간이 줄면 범위를 벗어난 출연 DAY를 빼고, DAY가 하나도 남지 않은 출연 정보는 지운다. 예상 곡 수는 라인업에서 셋리 투표 대상별로 정한다.
  * - 단독 공연: Concert.artist에 맞춰 출연 정보 1건을 만들거나 아티스트를 바꾸거나 지운다. 예상 곡 수는 여기에 둔다.
  * 셋리스트·투표가 붙은 출연 정보를 지우게 되면 409 - 호출한 쪽 트랜잭션이 롤백되어 공연 변경도 반영되지 않는다.
  */
@@ -30,7 +30,7 @@ public class PerformanceSync {
         Long concertId = concert.getId();
         if (concert.isFestival()) {
             if (expectedSongCount != null) {
-                throw new IllegalArgumentException("페스티벌 예상 곡 수는 라인업에서 헤드라이너별로 정한다");
+                throw new IllegalArgumentException("페스티벌 예상 곡 수는 라인업에서 셋리 투표 대상별로 정한다");
             }
             dropDaysAfter(concertId, categoryChanged ? 0 : Performance.dayCount(concert));
             return;

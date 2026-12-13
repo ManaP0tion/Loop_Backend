@@ -10,7 +10,7 @@ import org.springframework.stereotype.Component;
 import java.util.Collection;
 
 /**
- * 셋리스트·투표가 붙은 출연 정보는 지우거나 헤드라이너를 해제할 수 없다(409).
+ * 셋리스트·투표가 붙은 출연 정보는 지우거나 셋리 투표 대상에서 뺄 수 없다(409) - 헤드라이너 해제·셋리 투표 끄기.
  * DB는 출연 정보 삭제 시 셋리스트·투표를 함께 지우므로(cascade), 지우기 전에 여기서 막는다.
  */
 @Component

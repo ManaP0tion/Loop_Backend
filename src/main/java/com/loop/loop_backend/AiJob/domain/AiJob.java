@@ -55,7 +55,7 @@ public class AiJob {
     @Column(name = "concert_id", nullable = false)
     private Long concertId;
 
-    // 셋리스트(SETLIST_ACTUAL)만 쓴다 - 셋리스트는 출연 정보 단위라 페스티벌은 헤드라이너마다 작업이 따로 있다. 다른 종류는 null.
+    // 셋리스트(SETLIST_ACTUAL)만 쓴다 - 셋리스트는 출연 정보 단위라 페스티벌은 셋리 투표 대상마다 작업이 따로 있다. 다른 종류는 null.
     // 인덱스는 (type, concert_id, ...)로 찾고 같은 공연의 작업은 몇 건뿐이라 이 컬럼은 그 안에서 거른다.
     @Column(name = "performance_id")
     private Long performanceId;

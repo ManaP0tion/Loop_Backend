@@ -358,6 +358,16 @@ public class Concert {
         return category == ConcertCategory.FESTIVAL;
     }
 
+    /** 첫날(시작일) 공연 시작 시각. 시작일이나 그날 시각이 미정이면 null. */
+    public LocalTime firstDayStartTime() {
+        if (startDate == null) return null;
+        return showtimes.stream()
+                .filter(s -> startDate.equals(s.getDate()))
+                .findFirst()
+                .map(ConcertShowtime::getStartTime) // 미정(null)이면 빈 값
+                .orElse(null);
+    }
+
     /**
      * today 기준 시작일까지 남은 일수(D-day). 당일 0, 이미 시작한 공연은 음수, 날짜 미정이면 null.
      * 공연 상세와 스크랩 목록이 같은 값을 보여주도록 한 곳에서 계산한다.

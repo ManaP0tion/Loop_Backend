@@ -18,7 +18,7 @@ public record SetlistRankingResponse(
         @Schema(description = "참여자 수", requiredMode = Schema.RequiredMode.REQUIRED)
         long participantCount,
 
-        @Schema(description = "투표 마감 여부(공연 시작일 00:00 KST부터 true) - 투표·수정 버튼 비활성",
+        @Schema(description = "투표 마감 여부(단독 공연은 첫날 시작 1시간 전, 시각 미정·페스티벌은 시작일 00:00 KST부터 true) - 투표·수정 버튼 비활성",
                 requiredMode = Schema.RequiredMode.REQUIRED)
         boolean votingClosed,
 
@@ -26,7 +26,7 @@ public record SetlistRankingResponse(
         List<RankedSong> songs
 ) {
 
-    /** 셋리스트를 운영하지 않는 공연·출연 정보(페스티벌 비헤드라이너 등). */
+    /** 셋리스트를 운영하지 않는 공연·출연 정보(페스티벌의 셋리 투표 대상이 아닌 아티스트 등). */
     public static SetlistRankingResponse none() {
         return new SetlistRankingResponse(null, 0, false, List.of());
     }

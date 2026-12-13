@@ -40,11 +40,15 @@ import static org.assertj.core.groups.Tuple.tuple;
 // - DB 선택(여러 명) 또는 직접 입력(아티스트 DB에도 저장) 중 하나로 추가하고, 새 항목은 맨 뒤에 붙는다.
 // - 공연당 아티스트 1항목. 같은 아티스트를 다른 DAY로 추가하면 그 항목의 출연 DAY가 늘고(셋리스트·투표는 아티스트당 하나),
 //   같은 DAY 중복은 409이고 아무것도 추가되지 않는다. 출연 DAY 목록은 통째로 바꾼다.
-// - 순서는 한 칸씩 이동(맨 앞 UP·맨 뒤 DOWN은 변화 없음), 헤드라이너는 페스티벌당 최대 3팀(4팀째 지정은 400, 이미 헤드라이너인 항목 재지정은 통과).
+// - 순서는 한 칸씩 이동(맨 앞 UP·맨 뒤 DOWN은 변화 없음).
+// - 셋리 투표 대상 = 헤드라이너(자동 포함) + 관리자가 셋리 투표를 켠 아티스트, 공연당 최대 3명.
+//   대상이 3명이면 새 헤드라이너 지정·셋리 투표 켜기는 400(이미 대상인 항목은 인원이 그대로라 통과). 헤드라이너는 셋리 투표를 끌 수 없다(400).
+//   셋리 투표를 켜면 예상 곡 수가 비어 있을 때 20곡. 응답의 setlistVoteEnabled는 헤드라이너면 항상 true.
 // - 다른 공연의 라인업 항목은 404. 응답은 항상 그 공연의 라인업 전체.
-// - 셋리스트·투표가 있는 항목은 삭제·헤드라이너 해제 409. 예상 곡 수는 헤드라이너만.
+// - 셋리스트·투표가 있는 항목은 삭제·셋리 투표 대상에서 빼기(헤드라이너 해제·셋리 투표 끄기) 409. 예상 곡 수는 셋리 투표 대상만.
 // - 동행 무대 검증: 고른 항목이 모두 그 공연 소속이고 그 DAY에 출연해야 하고, 미선택은 통과.
-// - 유저용 조회(BE-14): DAY 목록 + 노출 순서대로 전체. 비공개 공연 403, 라인업 없음·페스티벌 아님은 빈 목록.
+// - 유저용 조회(BE-14): DAY 목록 + 셋리 투표 칩(셋리 투표 대상, 헤드라이너 먼저 → 노출 순서) + 노출 순서대로 전체.
+//   비공개 공연 403, 라인업 없음·페스티벌 아님은 빈 목록.
 @DataJpaTest
 class LineupServiceTest {
 
@@ -318,7 +322,7 @@ class LineupServiceTest {
     }
 
     @Test
-    @DisplayName("헤드라이너가 이미 3팀이면 4팀째 지정은 400이고, 기존 헤드라이너 재지정은 통과한다")
+    @DisplayName("셋리 투표 대상(헤드라이너)이 이미 3명이면 4번째 헤드라이너 지정은 400이고, 기존 헤드라이너 재지정은 통과한다")
     void changeHeadliner_WhenAlreadyThree_ThrowsInvalidInputForFourth() {
         // given
         Artist aimer = artistRepository.save(Artist.builder().name("Aimer").build());
@@ -334,7 +338,123 @@ class LineupServiceTest {
                 .filteredOn(LineupItemResponse::headliner).hasSize(3);
     }
 
-    // ---------- 헤드라이너 예상 셋리스트 ----------
+    // ---------- 셋리 투표 ----------
+
+    @Test
+    @DisplayName("헤드라이너는 셋리 투표를 따로 켜지 않아도 셋리 투표 대상이다")
+    void changeHeadliner_MakesSetlistVoteEnabled() {
+        // given
+        List<LineupItemResponse> list = select(1, yoasobi, yuuri);
+
+        // when
+        List<LineupItemResponse> after = service.changeHeadliner(festival.getId(), idOf(list, "YOASOBI"), true);
+
+        // then
+        assertThat(after).extracting(LineupItemResponse::name, LineupItemResponse::setlistVoteEnabled)
+                .containsExactly(tuple("YOASOBI", true), tuple("Yuuri", false));
+    }
+
+    @Test
+    @DisplayName("셋리 투표를 켜면 헤드라이너가 아니어도 대상이 되고 예상 곡 수가 20곡이 되며, 끄면 대상에서 빠진다")
+    void changeSetlistVote_TogglesTargetAndFillsSongCount() {
+        // given
+        Long id = idOf(select(1, yuuri), "Yuuri");
+
+        // when
+        List<LineupItemResponse> on = service.changeSetlistVote(festival.getId(), id, true);
+
+        // then
+        assertThat(on).singleElement().satisfies(r -> {
+            assertThat(r.headliner()).isFalse();
+            assertThat(r.setlistVoteEnabled()).isTrue();
+            assertThat(r.expectedSongCount()).isEqualTo(20);
+        });
+        assertThat(service.changeSetlistVote(festival.getId(), id, false)).singleElement()
+                .satisfies(r -> assertThat(r.setlistVoteEnabled()).isFalse());
+    }
+
+    @Test
+    @DisplayName("헤드라이너 포함 셋리 투표 대상이 3명이면 4번째 셋리 투표 켜기와 새 헤드라이너 지정은 400이다")
+    void setlistVoteTargets_WhenAlreadyThree_RejectsFourth() {
+        // given - 헤드라이너 1명 + 셋리 투표 2명
+        Artist aimer = artistRepository.save(Artist.builder().name("Aimer").build());
+        List<LineupItemResponse> list = select(1, yoasobi, yuuri, vaundy, aimer);
+        service.changeHeadliner(festival.getId(), idOf(list, "YOASOBI"), true);
+        service.changeSetlistVote(festival.getId(), idOf(list, "Yuuri"), true);
+        service.changeSetlistVote(festival.getId(), idOf(list, "Vaundy"), true);
+
+        // when & then
+        assertThatThrownBy(() -> service.changeSetlistVote(festival.getId(), idOf(list, "Aimer"), true))
+                .isInstanceOf(IllegalArgumentException.class);
+        assertThatThrownBy(() -> service.changeHeadliner(festival.getId(), idOf(list, "Aimer"), true))
+                .isInstanceOf(IllegalArgumentException.class);
+        assertThat(service.list(festival.getId())).filteredOn(LineupItemResponse::setlistVoteEnabled)
+                .extracting(LineupItemResponse::name).containsExactly("YOASOBI", "Yuuri", "Vaundy");
+    }
+
+    @Test
+    @DisplayName("대상이 3명이어도 이미 셋리 투표를 켠 아티스트를 헤드라이너로 바꾸는 건 인원이 그대로라 된다")
+    void changeHeadliner_WhenAlreadySetlistVoteTarget_PassesAtLimit() {
+        // given
+        List<LineupItemResponse> list = select(1, yoasobi, yuuri, vaundy);
+        service.changeHeadliner(festival.getId(), idOf(list, "YOASOBI"), true);
+        service.changeSetlistVote(festival.getId(), idOf(list, "Yuuri"), true);
+        service.changeSetlistVote(festival.getId(), idOf(list, "Vaundy"), true);
+
+        // when
+        List<LineupItemResponse> after = service.changeHeadliner(festival.getId(), idOf(list, "Yuuri"), true);
+
+        // then
+        assertThat(after).extracting(LineupItemResponse::name, LineupItemResponse::headliner, LineupItemResponse::setlistVoteEnabled)
+                .containsExactly(tuple("YOASOBI", true, true), tuple("Yuuri", true, true), tuple("Vaundy", false, true));
+    }
+
+    @Test
+    @DisplayName("헤드라이너의 셋리 투표를 끄려 하면 400이다")
+    void changeSetlistVote_WhenDisablingHeadliner_ThrowsInvalidInput() {
+        // given
+        Long id = idOf(select(1, yuuri), "Yuuri");
+        service.changeHeadliner(festival.getId(), id, true);
+
+        // when & then
+        assertThatThrownBy(() -> service.changeSetlistVote(festival.getId(), id, false))
+                .isInstanceOf(IllegalArgumentException.class);
+        assertThat(service.list(festival.getId())).singleElement()
+                .satisfies(r -> assertThat(r.setlistVoteEnabled()).isTrue());
+    }
+
+    @Test
+    @DisplayName("셋리스트가 있는 아티스트는 셋리 투표를 끌 수 없다")
+    void changeSetlistVote_WhenDisablingWithSetlistData_ThrowsConflict() {
+        // given
+        Long id = idOf(select(1, yuuri), "Yuuri");
+        service.changeSetlistVote(festival.getId(), id, true);
+        attachSetlist(id);
+
+        // when & then
+        assertErrorCode(() -> service.changeSetlistVote(festival.getId(), id, false), ErrorCode.PERFORMANCE_HAS_SETLIST_DATA);
+    }
+
+    @Test
+    @DisplayName("셋리 투표를 켜 둔 헤드라이너는 셋리스트가 있어도 해제할 수 있고 셋리 투표 대상으로 남는다")
+    void changeHeadliner_WhenUnsettingWithSetlistVoteOn_StaysTarget() {
+        // given
+        Long id = idOf(select(1, yuuri), "Yuuri");
+        service.changeSetlistVote(festival.getId(), id, true);
+        service.changeHeadliner(festival.getId(), id, true);
+        attachSetlist(id);
+
+        // when
+        List<LineupItemResponse> after = service.changeHeadliner(festival.getId(), id, false);
+
+        // then
+        assertThat(after).singleElement().satisfies(r -> {
+            assertThat(r.headliner()).isFalse();
+            assertThat(r.setlistVoteEnabled()).isTrue();
+        });
+    }
+
+    // ---------- 예상 셋리스트 곡 수 ----------
 
     @Test
     @DisplayName("헤드라이너 예상 곡 수를 정하면 라인업 응답에 담긴다")
@@ -351,7 +471,21 @@ class LineupServiceTest {
     }
 
     @Test
-    @DisplayName("헤드라이너가 아닌 항목에 예상 곡 수를 정하면 400")
+    @DisplayName("셋리 투표를 켠 아티스트는 헤드라이너가 아니어도 예상 곡 수를 정할 수 있다")
+    void changeExpectedSongCount_WhenSetlistVoteEnabled_UpdatesCount() {
+        // given
+        Long id = idOf(select(1, yuuri), "Yuuri");
+        service.changeSetlistVote(festival.getId(), id, true);
+
+        // when
+        List<LineupItemResponse> list = service.changeExpectedSongCount(festival.getId(), id, 12);
+
+        // then
+        assertThat(list).singleElement().satisfies(r -> assertThat(r.expectedSongCount()).isEqualTo(12));
+    }
+
+    @Test
+    @DisplayName("셋리 투표 대상이 아닌 항목에 예상 곡 수를 정하면 400")
     void changeExpectedSongCount_WhenNotHeadliner_ThrowsInvalidInput() {
         // given
         Long id = idOf(select(1, yuuri), "Yuuri");
@@ -411,6 +545,54 @@ class LineupServiceTest {
     }
 
     @Test
+    @DisplayName("셋리 투표 칩은 셋리 투표 대상만 헤드라이너 먼저, 그다음 노출 순서로 준다")
+    void publicLineup_ReturnsSetlistVoteArtistsHeadlinerFirstThenDisplayOrder() {
+        // given - 노출 순서 YOASOBI > Yuuri > Vaundy > Aimer, Vaundy가 헤드라이너, Aimer는 대상 아님
+        Artist aimer = artistRepository.save(Artist.builder().name("Aimer").nameKo("에메").imageUrl("https://img/aimer.png").build());
+        List<LineupItemResponse> list = select(1, yoasobi, yuuri, vaundy, aimer);
+        service.changeSetlistVote(festival.getId(), idOf(list, "YOASOBI"), true);
+        service.changeSetlistVote(festival.getId(), idOf(list, "Yuuri"), true);
+        service.changeHeadliner(festival.getId(), idOf(list, "Vaundy"), true);
+        publish(festival);
+
+        // when
+        LineupResponse res = service.publicLineup(festival.getId());
+
+        // then
+        assertThat(res.setlistVoteArtists())
+                .extracting(LineupResponse.SetlistVoteArtist::lineupId, LineupResponse.SetlistVoteArtist::name,
+                        LineupResponse.SetlistVoteArtist::headliner)
+                .containsExactly(tuple(idOf(list, "Vaundy"), "Vaundy", true),
+                        tuple(idOf(list, "YOASOBI"), "YOASOBI", false),
+                        tuple(idOf(list, "Yuuri"), "Yuuri", false));
+        assertThat(res.artists()).extracting(LineupItemResponse::name)
+                .containsExactly("YOASOBI", "Yuuri", "Vaundy", "Aimer");
+    }
+
+    @Test
+    @DisplayName("셋리 투표 칩 항목에는 칩을 그리고 순위 API를 부를 아티스트 정보가 담긴다")
+    void publicLineup_SetlistVoteArtistCarriesChipFields() {
+        // given
+        Artist aimer = artistRepository.save(Artist.builder().name("Aimer").nameKo("에메").imageUrl("https://img/aimer.png").build());
+        Long id = idOf(select(1, aimer), "Aimer");
+        service.changeSetlistVote(festival.getId(), id, true);
+        publish(festival);
+
+        // when
+        LineupResponse res = service.publicLineup(festival.getId());
+
+        // then
+        assertThat(res.setlistVoteArtists()).singleElement().satisfies(a -> {
+            assertThat(a.lineupId()).isEqualTo(id);
+            assertThat(a.artistId()).isEqualTo(aimer.getId());
+            assertThat(a.name()).isEqualTo("Aimer");
+            assertThat(a.nameKo()).isEqualTo("에메");
+            assertThat(a.imageUrl()).isEqualTo("https://img/aimer.png");
+            assertThat(a.headliner()).isFalse();
+        });
+    }
+
+    @Test
     @DisplayName("여러 DAY에 나오는 헤드라이너는 항목 하나에 모든 출연 DAY와 헤드라이너 표시를 준다")
     void publicLineup_WhenHeadlinerOnSeveralDays_ReturnsOneItemWithAllDays() {
         // given - DAY1 = YOASOBI, DAY2·DAY3 = Yuuri 헤드라이너
@@ -440,6 +622,7 @@ class LineupServiceTest {
 
         // then
         assertThat(res.days()).hasSize(3);
+        assertThat(res.setlistVoteArtists()).isEmpty();
         assertThat(res.artists()).isEmpty();
     }
 
@@ -467,6 +650,7 @@ class LineupServiceTest {
 
         // then
         assertThat(res.days()).isEmpty();
+        assertThat(res.setlistVoteArtists()).isEmpty();
         assertThat(res.artists()).isEmpty();
     }
 

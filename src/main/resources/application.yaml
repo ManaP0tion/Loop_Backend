@@ -101,6 +101,16 @@ aws:
     public-bucket: ${AWS_S3_PUBLIC_BUCKET:loop-public-storage}
     private-bucket: ${AWS_S3_PRIVATE_BUCKET:loop-private-storage}
 
+# DSN이 비어 있으면 Sentry는 꺼진다 (테스트·DSN 없는 로컬). 운영 서버는 .env에서 SENTRY_TRACES_SAMPLE_RATE를 낮춘다
+sentry:
+  dsn: ${SENTRY_DSN:}
+  environment: ${SENTRY_ENVIRONMENT:local}
+  traces-sample-rate: ${SENTRY_TRACES_SAMPLE_RATE:1.0}
+  data-collection:
+    user-info: false
+  logs:
+    enabled: true
+
 discord:
   webhook:
     report: ${DISCORD_REPORT_WEBHOOK_URL:}

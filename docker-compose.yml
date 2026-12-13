@@ -40,6 +40,9 @@ services:
       SES_MAIL_USERNAME: ${SES_MAIL_USERNAME}
       SES_MAIL_PASSWORD: ${SES_MAIL_PASSWORD}
       SES_MAIL_FROM: ${SES_MAIL_FROM:-no-reply@loop.io.kr}
+      SENTRY_DSN: ${SENTRY_DSN:-}
+      SENTRY_ENVIRONMENT: ${SENTRY_ENVIRONMENT:-production}
+      SENTRY_TRACES_SAMPLE_RATE: ${SENTRY_TRACES_SAMPLE_RATE:-0.1}
     depends_on:
       redis:
         condition: service_started

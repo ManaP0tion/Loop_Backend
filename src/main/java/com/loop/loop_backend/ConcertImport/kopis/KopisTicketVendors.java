@@ -13,6 +13,8 @@ public final class KopisTicketVendors {
 
     private static final String NOL_UNIVERSE = "놀유니버스";
     private static final String NOL = "NOL";
+    private static final String YES24_KOPIS = "예스24";
+    private static final String YES24_TICKET = "YES24 티켓";
 
     private KopisTicketVendors() {}
 
@@ -27,6 +29,8 @@ public final class KopisTicketVendors {
     private static String displayName(String kopisName) {
         if (kopisName == null) return null;
         String name = kopisName.trim();
-        return NOL_UNIVERSE.equals(name) ? NOL : name;
+        if (NOL_UNIVERSE.equals(name)) return NOL;
+        if (YES24_KOPIS.equals(name)) return YES24_TICKET;
+        return name;
     }
 }

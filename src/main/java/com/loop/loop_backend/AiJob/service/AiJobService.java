@@ -172,7 +172,7 @@ public class AiJobService {
         return new AdminAiJobCreateResponse(job.getId());
     }
 
-    // 셋리스트 대상 출연 정보: 이 공연 소속이어야 하고, 페스티벌은 헤드라이너만(셋리스트·투표 대상과 같은 기준)
+    // 셋리스트 대상 출연 정보: 이 공연 소속이어야 하고, 페스티벌은 셋리 투표 대상만(셋리스트·투표 대상과 같은 기준)
     private Performance setlistTarget(Concert concert, Long performanceId) {
         if (performanceId == null) {
             throw new BusinessException(ErrorCode.AI_JOB_PERFORMANCE_REQUIRED);

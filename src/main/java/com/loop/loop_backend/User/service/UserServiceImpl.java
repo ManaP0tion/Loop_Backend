@@ -39,6 +39,9 @@ import java.util.stream.Collectors;
 @Transactional(readOnly = true)
 public class UserServiceImpl implements UserService {
 
+    /** 현재 약관 버전. 약관이 개정되면 올린다 — 동의 시점에 User.termsVersion으로 저장된다. */
+    public static final String CURRENT_TERMS_VERSION = "v2";
+
     private final UserRepository userRepository;
     private final UserHashtagRepository userHashtagRepository;
     private final FavoriteArtistRepository favoriteArtistRepository;
@@ -138,7 +141,7 @@ public class UserServiceImpl implements UserService {
         }
 
         user.agreeToTerms(requestDto.isAge14Agreed(), requestDto.isTermsAgreed(),
-                requestDto.isPrivacyAgreed(), requestDto.isProfileInfoAgreed());
+                requestDto.isPrivacyAgreed(), requestDto.isProfileInfoAgreed(), CURRENT_TERMS_VERSION);
         return toResponseDto(user);
     }
 

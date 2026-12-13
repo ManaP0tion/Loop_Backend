@@ -64,7 +64,7 @@ class NewConcertMailTemplateTest {
         String html = render(List.of(YOASOBI));
 
         assertThat(html).contains("더 이상 새 공연 알림 메일을 받지 않으려면", "에서 새 공연 알림을 꺼주세요.",
-                "href=\"https://loop.example/settings/notifications\"");
+                "href=\"https://loop.example/mypage/settings/notice\"");
     }
 
     @Test

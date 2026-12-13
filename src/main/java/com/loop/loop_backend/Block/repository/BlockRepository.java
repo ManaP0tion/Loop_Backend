@@ -1,8 +1,10 @@
 package com.loop.loop_backend.Block.repository;
 
 import com.loop.loop_backend.Block.domain.Block;
+import com.loop.loop_backend.User.domain.Status;
 import com.loop.loop_backend.User.domain.User;
 import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 import org.springframework.stereotype.Repository;
@@ -49,4 +51,13 @@ public interface BlockRepository extends JpaRepository<Block, Long> {
             @Param("userId") Long userId,
             @Param("otherIds") List<Long> otherIds
     );
+
+    /** PII 보관기간이 끝난 탈퇴 회원(providerId null)이 한쪽이라도 포함된 차단 기록을 삭제한다. */
+    @Modifying
+    @Query("""
+        delete from Block b
+        where b.blocker.status = :withdrawn and b.blocker.providerId is null
+           or b.blocked.status = :withdrawn and b.blocked.providerId is null
+        """)
+    int deletePurgedWithdrawnBlocks(@Param("withdrawn") Status withdrawn);
 }

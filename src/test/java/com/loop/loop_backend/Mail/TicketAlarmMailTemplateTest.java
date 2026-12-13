@@ -117,7 +117,7 @@ class TicketAlarmMailTemplateTest {
         String html = render(mail(TicketAlarmType.PRESALE, List.of()), TicketAlarmTiming.SOON);
 
         assertThat(html).contains("이 공연의 예매 알림은", "에서, 전체 예매 알림은", "에서 끌 수 있어요.",
-                "href=\"https://loop.example/settings/notifications\"");
+                "href=\"https://loop.example/mypage/settings/notice\"");
         assertThat(html.split(java.util.regex.Pattern.quote("href=\"https://loop.example/concerts/42\""), -1))
                 .hasSize(3); // 공연 보러가기 + 하단 공연 페이지
         assertThat(html).doesNotContain("수신거부");

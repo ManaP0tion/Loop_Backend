@@ -1,9 +1,11 @@
 package com.loop.loop_backend.CompanionHeart.repository;
 
 import com.loop.loop_backend.CompanionHeart.domain.CompanionHeart;
+import com.loop.loop_backend.CompanionPost.domain.CompanionPost;
 import com.loop.loop_backend.User.domain.User;
 import org.springframework.data.jpa.repository.EntityGraph;
 import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 
@@ -34,4 +36,9 @@ public interface CompanionHeartRepository extends JpaRepository<CompanionHeart, 
             "WHERE ch.user.id = :userId AND ch.companionPost.id IN :companionPostIds")
     Set<Long> findHeartedCompanionPostIds(@Param("userId") Long userId,
                                            @Param("companionPostIds") List<Long> companionPostIds);
+
+    /** 지정한 동행글에 달린 하트를 모두 삭제한다. */
+    @Modifying
+    @Query("delete from CompanionHeart ch where ch.companionPost in :posts")
+    int deleteAllByCompanionPostIn(@Param("posts") List<CompanionPost> posts);
 }

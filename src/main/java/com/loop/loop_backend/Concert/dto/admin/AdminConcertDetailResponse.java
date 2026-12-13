@@ -67,7 +67,7 @@ public record AdminConcertDetailResponse(
                 requiredMode = Schema.RequiredMode.REQUIRED)
         CompanionStatus companionStatus,
 
-        @Schema(description = "예상 곡 수(단독 공연의 출연 정보 값). 페스티벌은 헤드라이너별로 라인업에서 정하므로 null", types = {"integer", "null"})
+        @Schema(description = "예상 곡 수(단독 공연의 출연 정보 값). 페스티벌은 셋리 투표 대상별로 라인업에서 정하므로 null", types = {"integer", "null"})
         Integer expectedSongCount,
 
         @Schema(description = "단독 공연의 출연 정보 PK - 셋리스트 관리 API 경로에 쓴다. 페스티벌·아티스트 미지정이면 null",

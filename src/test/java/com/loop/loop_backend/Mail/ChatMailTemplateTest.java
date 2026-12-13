@@ -16,7 +16,7 @@ class ChatMailTemplateTest {
 
     private static final String FRONTEND = "https://loop.example";
     private static final String FOOTER = "채팅 알림 메일은";
-    private static final String SETTINGS_LINK = "href=\"https://loop.example/settings/notifications\"";
+    private static final String SETTINGS_LINK = "href=\"https://loop.example/mypage/settings/notice\"";
 
     private final SpringTemplateEngine engine = engine();
 

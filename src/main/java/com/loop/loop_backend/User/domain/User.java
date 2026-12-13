@@ -114,6 +114,10 @@ public class User {
     @Column(name = "agreed_at")
     private LocalDateTime agreedAt;
 
+    // 동의 시점의 약관 버전 (예: "v2", "v3"). 기존 동의 완료 건은 마이그레이션으로 "v2" 세팅.
+    @Column(name = "terms_version", length = 10)
+    private String termsVersion;
+
     // 탈퇴 후 카카오 회원번호(providerId)·이메일을 지울 시각. 차단·제재 이력 때문에 개인정보 보관기간이 있을 때만 값이 있다(개인정보 처리방침).
     // WithdrawnPiiPurgeScheduler가 이 시각이 지나면 지운다
     @Column(name = "pii_purge_at")
@@ -186,13 +190,15 @@ public class User {
     }
 
     // 필수 항목(age14/terms/privacy) 검증은 서비스 계층에서 하고, 여기선 값 반영만 한다
-    public void agreeToTerms(boolean age14Agreed, boolean termsAgreed, boolean privacyAgreed, boolean profileInfoAgreed) {
+    public void agreeToTerms(boolean age14Agreed, boolean termsAgreed, boolean privacyAgreed,
+                             boolean profileInfoAgreed, String termsVersion) {
         this.age14Agreed = age14Agreed;
         this.termsAgreed = termsAgreed;
         this.privacyAgreed = privacyAgreed;
         this.profileInfoAgreed = profileInfoAgreed;
         this.agreementsCompleted = age14Agreed && termsAgreed && privacyAgreed;
         this.agreedAt = LocalDateTime.now();
+        this.termsVersion = termsVersion;
     }
 
     public void changePassword(String encodedPassword) {
@@ -276,6 +282,7 @@ public class User {
         this.profileInfoAgreed = false;
         this.agreementsCompleted = false;
         this.agreedAt = null;
+        this.termsVersion = null;
     }
 
     public void updateNotificationSettings(Boolean concertReminderEmail, Boolean chatNotificationEmail,

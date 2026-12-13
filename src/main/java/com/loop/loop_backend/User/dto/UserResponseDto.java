@@ -47,6 +47,9 @@ public class UserResponseDto {
     @Schema(description = "필수 약관 동의 완료 여부", example = "true")
     private final boolean agreementsCompleted;
 
+    @Schema(description = "동의한 약관 버전", example = "v2")
+    private final String termsVersion;
+
     @Schema(description = "해시태그 목록")
     private final List<HashtagSummary> hashtags;
 
@@ -84,6 +87,7 @@ public class UserResponseDto {
         this.onboardingCompleted = user.isOnboardingCompleted();
         this.emailVerified = user.isEmailVerified();
         this.agreementsCompleted = user.isAgreementsCompleted();
+        this.termsVersion = user.getTermsVersion();
         this.hashtags = hashtags;
         this.favoriteArtists = favoriteArtists;
         this.concertReminderEmail = user.isConcertReminderEmail();

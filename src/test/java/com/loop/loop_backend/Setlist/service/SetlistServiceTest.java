@@ -256,7 +256,22 @@ class SetlistServiceTest {
     }
 
     @Test
-    @DisplayName("페스티벌 비헤드라이너에는 셋리스트를 저장할 수 없다")
+    @DisplayName("페스티벌에서 셋리 투표를 켠 아티스트는 헤드라이너가 아니어도 셋리스트를 저장할 수 있다")
+    void save_WhenFestivalSetlistVoteEnabled_SavesSetlist() {
+        // given
+        Performance lineup = saveFestivalLineup(false);
+        lineup.changeSetlistVoteEnabled(true);
+        Long festivalId = lineup.getConcert().getId();
+
+        // when
+        List<SetlistResponse> list = service.save(festivalId, lineup.getId(), SetlistType.ACTUAL, actual(s1.getId()));
+
+        // then
+        assertThat(list).singleElement().satisfies(r -> assertThat(r.type()).isEqualTo(SetlistType.ACTUAL));
+    }
+
+    @Test
+    @DisplayName("페스티벌에서 헤드라이너도 아니고 셋리 투표도 켜지 않은 아티스트에는 셋리스트를 저장할 수 없다")
     void save_WhenFestivalNonHeadliner_ThrowsInvalidInput() {
         // given
         Performance nonHeadliner = saveFestivalLineup(false);

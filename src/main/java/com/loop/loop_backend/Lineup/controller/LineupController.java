@@ -30,7 +30,9 @@ public class LineupController {
                     "DAY 탭은 각 항목의 days에 그 DAY가 있는 것만 프론트에서 거른다. 헤드라이너는 출연한 모든 DAY에서 헤드라이너다.\n\n" +
                     "- days가 1개(하루 페스티벌)면 DAY 탭 없이 목록만\n" +
                     "- 헤드라이너 미리보기: artists에서 headliner=true를 순서대로 - 3팀 미만이면 숨김, 초과면 앞 3팀\n" +
-                    "- 라인업이 아직 없으면 artists 빈 목록(200), 페스티벌이 아니면 days·artists 모두 빈 목록\n" +
+                    "- 셋리 투표 칩: setlistVoteArtists를 그 순서대로(헤드라이너 먼저 → 노출 순서, 최대 3명). " +
+                    "칩을 누르면 lineupId로 GET /api/concerts/{concertId}/performances/{lineupId}/setlist/ranking\n" +
+                    "- 라인업이 아직 없으면 artists 빈 목록(200), 페스티벌이 아니면 days·setlistVoteArtists·artists 모두 빈 목록\n" +
                     "- 공연이 끝난 뒤에도 같은 응답\n\n" +
                     "비공개(오픈 예정) 공연이면 403.")
     @ApiResponses({

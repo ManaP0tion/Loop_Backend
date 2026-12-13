@@ -35,7 +35,8 @@ import static org.mockito.Mockito.verify;
 
 // 실제 셋리스트 등록 리마인드 요구사항:
 // - 매일 어제 끝난(종료일 = 어제) 공개 공연의 셋리스트 대상 중 실제 셋리스트가 아직 없는 것을 관리자 디스코드(KOPIS 채널)로 한 통 알린다.
-// - 셋리스트 대상: 단독 공연은 출연 정보 1건, 페스티벌은 헤드라이너만.
+// - 셋리스트 대상: 단독 공연은 출연 정보 1건, 페스티벌은 헤드라이너와 셋리 투표를 켠 아티스트.
+//   페스티벌은 헤드라이너면 (헤드라이너), 셋리 투표를 켠 아티스트면 (셋리 투표) 표시를 붙인다.
 // - 하루만 알린다: 오늘·그저께 끝난 공연은 담지 않는다. 여러 날 공연은 마지막 날 기준이다.
 // - 비공개 공연, 실제 셋리스트를 이미 등록한 출연 정보는 담지 않는다. 대상이 없으면 보내지 않는다.
 // - 디스코드 2000자 제한 때문에 10건까지만 나열하고 나머지는 "외 N건".
@@ -137,6 +138,26 @@ class ActualSetlistReminderServiceTest {
         assertThat(message).contains("실제 셋리스트 등록 필요 2건");
         assertThat(message).contains("- [Vaundy] SUMMER SONIC 2026 (헤드라이너)");
         assertThat(message).contains("- [Ado] SUMMER SONIC 2026 (헤드라이너)");
+        assertThat(message).doesNotContain("새소년");
+    }
+
+    @Test
+    @DisplayName("페스티벌에서 셋리 투표를 켠 아티스트도 담고 셋리 투표 표시를 붙인다")
+    void remind_FestivalSetlistVoteEnabled_ListsWithLabel() {
+        // given
+        Concert summerSonic = festival("SUMMER SONIC 2026", YESTERDAY.minusDays(1), YESTERDAY);
+        lineup(summerSonic, "Vaundy", 1, true);
+        Performance voteOn = lineup(summerSonic, "Ado", 2, false);
+        voteOn.changeSetlistVoteEnabled(true);
+        lineup(summerSonic, "새소년", 3, false);
+
+        // when
+        String message = remindAndCaptureMessage();
+
+        // then
+        assertThat(message).contains("실제 셋리스트 등록 필요 2건");
+        assertThat(message).contains("- [Vaundy] SUMMER SONIC 2026 (헤드라이너)");
+        assertThat(message).contains("- [Ado] SUMMER SONIC 2026 (셋리 투표)");
         assertThat(message).doesNotContain("새소년");
     }
 
