@@ -157,6 +157,22 @@ public class AdminLineupController {
         return ResponseEntity.ok(CommonResponse.success(lineupService.move(concertId, lineupId, body.direction())));
     }
 
+    @PutMapping("/order")
+    @Operation(summary = "노출 순서 통째 교체(드래그 정렬)",
+            description = "공연의 라인업 항목 PK 전체를 새 노출 순서대로 보낸다. DAY 탭에서 끌어 옮긴 결과도 전체 순서로 바꿔 보낸다. " +
+                    "항목이 빠지거나 남으면(그 사이 추가·삭제 포함) 400.")
+    @ApiResponses({
+            @ApiResponse(responseCode = "200", description = "변경 성공"),
+            @ApiResponse(responseCode = "400", description = "공연의 항목 전체와 다른 목록"),
+            @ApiResponse(responseCode = "404", description = "공연 없음",
+                    content = @Content(examples = @ExampleObject(value = NOT_FOUND_EXAMPLE)))
+    })
+    public ResponseEntity<CommonResponse<List<LineupItemResponse>>> reorder(
+            @Parameter(description = "공연 PK") @PathVariable Long concertId,
+            @Valid @RequestBody LineupPatchRequests.Reorder body) {
+        return ResponseEntity.ok(CommonResponse.success(lineupService.reorder(concertId, body.lineupIds())));
+    }
+
     @PatchMapping("/{lineupId}/expected-song-count")
     @Operation(summary = "예상 곡 수",
             description = "셋리 투표 대상(헤드라이너·셋리 투표를 켠 아티스트) 예상 셋리스트의 n(최대 선택 곡 수·하이라이트 개수·적중률 상위 n곡). " +

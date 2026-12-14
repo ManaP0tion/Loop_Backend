@@ -306,6 +306,35 @@ class LineupServiceTest {
     }
 
     @Test
+    @DisplayName("받은 순서대로 노출 순서를 다시 매긴다")
+    void reorder_WithAllIds_AppliesNewOrder() {
+        // given
+        List<LineupItemResponse> list = select(1, yoasobi, yuuri, vaundy);
+
+        // when
+        List<LineupItemResponse> after = service.reorder(festival.getId(),
+                List.of(idOf(list, "Vaundy"), idOf(list, "YOASOBI"), idOf(list, "Yuuri")));
+
+        // then
+        assertThat(after).extracting(LineupItemResponse::name).containsExactly("Vaundy", "YOASOBI", "Yuuri");
+        assertThat(after).extracting(LineupItemResponse::displayOrder).containsExactly(1, 2, 3);
+    }
+
+    @Test
+    @DisplayName("항목이 빠지거나 중복되거나 다른 공연 항목이 섞이면 400이고 순서는 그대로다")
+    void reorder_WithMismatchedIds_ThrowsInvalidInput() {
+        // given
+        List<LineupItemResponse> list = select(1, yoasobi, yuuri);
+        Long a = idOf(list, "YOASOBI"), b = idOf(list, "Yuuri");
+
+        // when & then
+        assertErrorCode(() -> service.reorder(festival.getId(), List.of(b)), ErrorCode.INVALID_INPUT);
+        assertErrorCode(() -> service.reorder(festival.getId(), List.of(b, b)), ErrorCode.INVALID_INPUT);
+        assertErrorCode(() -> service.reorder(festival.getId(), List.of(b, a, 999L)), ErrorCode.INVALID_INPUT);
+        assertThat(service.list(festival.getId())).extracting(LineupItemResponse::name).containsExactly("YOASOBI", "Yuuri");
+    }
+
+    @Test
     @DisplayName("헤드라이너를 지정하고 해제할 수 있다")
     void changeHeadliner_SetsAndUnsets() {
         // given

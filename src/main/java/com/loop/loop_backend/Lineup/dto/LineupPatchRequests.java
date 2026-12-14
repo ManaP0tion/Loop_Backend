@@ -27,6 +27,14 @@ public final class LineupPatchRequests {
             Direction direction) {
     }
 
+    @Schema(description = "노출 순서 통째 교체 요청(드래그 정렬)")
+    public record Reorder(
+            @NotEmpty
+            @Schema(description = "공연의 라인업 항목 PK 전체를 새 노출 순서대로. 빠지거나 남는 항목이 있으면 400",
+                    example = "[12, 10, 11]", requiredMode = Schema.RequiredMode.REQUIRED)
+            List<@NotNull Long> lineupIds) {
+    }
+
     @Schema(description = "헤드라이너 지정/해제 요청")
     public record Headliner(
             @NotNull
