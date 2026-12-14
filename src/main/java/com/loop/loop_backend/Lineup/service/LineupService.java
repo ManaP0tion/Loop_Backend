@@ -19,6 +19,7 @@ import org.springframework.transaction.annotation.Transactional;
 
 import java.util.Comparator;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.List;
 import java.util.stream.IntStream;
 import java.util.Map;
@@ -142,6 +143,25 @@ public class LineupService {
         int neighbor = direction == Direction.UP ? index - 1 : index + 1;
         if (neighbor >= 0 && neighbor < lineups.size()) {
             lineups.get(index).swapOrderWith(lineups.get(neighbor));
+        }
+        performanceRepository.flush();
+        return currentList(concertId);
+    }
+
+    /**
+     * 드래그 정렬: 받은 순서대로 노출 순서를 1부터 다시 매긴다.
+     * 공연의 항목 전체와 정확히 같은 집합이 아니면(누락·중복·다른 공연 항목) 400 - 그 사이 다른 관리자가 추가·삭제한 경우도 여기서 걸린다.
+     */
+    @Transactional
+    public List<LineupItemResponse> reorder(Long concertId, List<Long> lineupIds) {
+        findConcert(concertId);
+        Map<Long, Performance> byId = performanceRepository.findByConcertIdOrderByDisplayOrderAsc(concertId).stream()
+                .collect(Collectors.toMap(Performance::getId, Function.identity()));
+        if (lineupIds.size() != byId.size() || !byId.keySet().equals(new HashSet<>(lineupIds))) {
+            throw new BusinessException(ErrorCode.INVALID_INPUT);
+        }
+        for (int i = 0; i < lineupIds.size(); i++) {
+            byId.get(lineupIds.get(i)).changeDisplayOrder(i + 1);
         }
         performanceRepository.flush();
         return currentList(concertId);

@@ -187,6 +187,10 @@ public class Performance {
     }
 
     /** 순서 한 칸 이동: 인접 항목과 노출 순서를 맞바꾼다. */
+    public void changeDisplayOrder(int displayOrder) {
+        this.displayOrder = displayOrder;
+    }
+
     public void swapOrderWith(Performance other) {
         int mine = this.displayOrder;
         this.displayOrder = other.displayOrder;
