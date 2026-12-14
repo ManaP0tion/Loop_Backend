@@ -37,7 +37,7 @@ public class TestUserController {
                     "refreshToken은 쿠키로 내려주고, accessToken은 응답 바디로 반환하니 Swagger 우측 상단 Authorize에 " +
                     "\"Bearer {accessToken}\" 형태로 입력한 뒤 다른 API를 바로 테스트하면 됩니다. 닉네임 미입력 시 랜덤 생성됩니다.")
     public ResponseEntity<CommonResponse<TestUserResponseDto>> createTestUser(
-            @Parameter(description = "테스트 사용자 닉네임 (5자 이하, 미입력 시 랜덤 생성)")
+            @Parameter(description = "테스트 사용자 닉네임 (8자 이하, 미입력 시 랜덤 생성)")
             @RequestParam(required = false) String nickname,
             @Parameter(description = "true 이면 ADMIN 권한으로 생성 (dev 전용)")
             @RequestParam(required = false, defaultValue = "false") boolean admin,

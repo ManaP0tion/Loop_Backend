@@ -1,6 +1,7 @@
 package com.loop.loop_backend.User.dto;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.loop.loop_backend.User.domain.User;
 import jakarta.validation.Validation;
 import jakarta.validation.Validator;
 import org.junit.jupiter.api.DisplayName;
@@ -31,6 +32,13 @@ class NicknameValidationTest {
     void onboarding_NicknameUpTo8Chars() throws Exception {
         assertThat(onboardingValid("\"새벽베텔기우스9\"")).isTrue();   // 8자
         assertThat(onboardingValid("\"새벽베텔기우스99\"")).isFalse(); // 9자
+    }
+
+    @Test
+    @DisplayName("User 엔티티도 8자 닉네임(랜덤 닉네임 최대 길이)을 받고 9자는 막는다 - 5자 제한이 남아 카카오 로그인이 500 나던 문제")
+    void userEntity_NicknameUpTo8Chars() {
+        assertThat(validator.validateValue(User.class, "nickname", "새벽베텔기우스9")).isEmpty();   // 8자
+        assertThat(validator.validateValue(User.class, "nickname", "새벽베텔기우스99")).isNotEmpty(); // 9자
     }
 
     @Test

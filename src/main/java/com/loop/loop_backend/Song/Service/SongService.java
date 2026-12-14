@@ -23,6 +23,7 @@ import java.io.*;
 import java.nio.charset.StandardCharsets;
 import java.util.*;
 import java.util.function.Function;
+import java.util.regex.Pattern;
 import java.util.stream.Collectors;
 
 @Service
@@ -35,6 +36,12 @@ public class SongService {
     // CSV 미리듣기 URL은 iTunes 미리듣기 음원만 받는다 - 앱이 바로 재생할 수 있는 파일 주소라서(유튜브·스포티파이 링크는 재생 불가)
     static final String PREVIEW_URL_PREFIX = "https://audio-ssl.itunes.apple.com/";
     private static final char BOM = '﻿';
+    /**
+     * 원곡의 변형 버전 제목. 괄호·대시 뒤 꼬리표만 본다 - 제목 자체가 "Live"인 곡은 남긴다.
+     * 예: "夜に駆ける (Instrumental)", "Idol - Live at Budokan", "群青 [TV size]", "Song (Acoustic ver.)"
+     */
+    static final Pattern VARIANT_TITLE = Pattern.compile(
+            "(?iu)(?:[(\\[（【〔]|\\s[-–—~～]).*(?:\\b(?:instrumental|inst|off\\s*vocal|karaoke|live|ver|version|remix|acoustic|tv\\s*size)\\b|インスト|カラオケ|ライブ|ライヴ)");
 
     private final SongRepository songRepository;
     private final ArtistRepository artistRepository;
@@ -87,6 +94,7 @@ public class SongService {
      * 원문 스토어 응답 순서 = sortOrder, US 스토어 곡명 = 로마자(영문 번역 제목이 섞임, 참고값).
      * 기존 곡의 titleKo는 유지, 로마자는 비어 있을 때만 채움, 소프트 삭제 곡은 skip.
      * iTunes는 같은 곡을 싱글/앨범/라이브마다 다른 trackId로 주므로, 원문 제목이 완전히 같으면 처음 나온 것만 저장.
+     * instrumental·live·ver. 같은 변형 버전(VARIANT_TITLE)은 저장하지 않고 duplicated로 센다.
      */
     @Transactional
     public SongFetchResult fetchSongs(Long artistId) {
@@ -112,7 +120,7 @@ public class SongService {
         Set<Long> renumbered = new HashSet<>();
         for (ItunesTrack t : jaTracks) {
             if (t.trackId() == null || t.trackName() == null) continue;
-            if (!seenTitles.add(t.trackName())) { // 같은 제목의 다른 버전
+            if (VARIANT_TITLE.matcher(t.trackName()).find() || !seenTitles.add(t.trackName())) { // 변형·같은 제목의 다른 버전
                 duplicated++;
                 continue;
             }

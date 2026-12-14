@@ -56,7 +56,7 @@ public class User {
     @Column(name = "provider_id", length = 255)
     private String providerId;
 
-    @Size(max = 5, message = "닉네임은 5자 이하여야 합니다.")
+    @Size(max = 8, message = "닉네임은 8자 이하여야 합니다.")
     @Pattern(regexp = "^[a-zA-Z0-9가-힣]+$", message = "닉네임에 특수문자를 사용할 수 없습니다.")
     @Column(name = "nickname", length = 50, unique = true)
     private String nickname;

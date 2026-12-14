@@ -38,6 +38,16 @@ class SongServiceTest {
     @MockitoBean S3StorageService s3StorageService;
 
     @Test
+    @DisplayName("instrumental·live·ver. 같은 변형 버전 제목만 걸러내고, 제목 자체에 단어가 들어간 원곡은 남긴다")
+    void variantTitle_WithVersionSuffix_Matches() {
+        assertThat(List.of("夜に駆ける (Instrumental)", "アイドル - Live at Budokan", "群青 [TV size]",
+                "Song (Acoustic ver.)", "Song (Remix)", "Song（ライブ）", "Song (Off Vocal)", "Song -inst-"))
+                .allMatch(t -> SongService.VARIANT_TITLE.matcher(t).find());
+        assertThat(List.of("夜に駆ける", "Live", "Re-Live", "Version", "Love Live! (feat. X)", "Silver (2023)"))
+                .noneMatch(t -> SongService.VARIANT_TITLE.matcher(t).find());
+    }
+
+    @Test
     void 불러오기_병합_재불러오기시_한글유지_삭제곡skip_CSV반영() {
         Artist artist = artistRepository.save(Artist.builder().name("YOASOBI").build());
         artist.linkItunes(100L, "https://music.apple.com/jp/artist/100", "YOASOBI");
