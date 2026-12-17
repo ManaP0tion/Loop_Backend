@@ -1,0 +1,1 @@
+restrict,port-forwarding,permitopen="127.0.0.1:13306",from="__PM_PUBLIC_IP__" __PM_PUBLIC_KEY__
