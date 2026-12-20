@@ -12,6 +12,7 @@ public enum ErrorCode {
     INVALID_INPUT(400, "입력값이 올바르지 않습니다."),
     INVALID_REQUEST_FORMAT(400, "요청 형식이 올바르지 않습니다."),
     DATA_INTEGRITY_VIOLATION(400, "요청 데이터가 올바르지 않습니다."),
+    NOT_FOUND(404, "요청한 리소스를 찾을 수 없습니다."),
     INTERNAL_SERVER_ERROR(500, "서버 오류가 발생했습니다."),
     UNAUTHORIZED(401, "인증이 필요합니다."),
     FORBIDDEN(403, "접근 권한이 없습니다."),

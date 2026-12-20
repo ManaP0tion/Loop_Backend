@@ -2,6 +2,7 @@ package com.loop.loop_backend.common.exception;
 
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.NotBlank;
+import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.autoconfigure.security.servlet.SecurityAutoConfiguration;
@@ -50,6 +51,16 @@ class GlobalExceptionHandlerTest {
                 .andExpect(jsonPath("$.success").value(false))
                 .andExpect(jsonPath("$.code").value(500))
                 .andExpect(jsonPath("$.message").value("서버 오류가 발생했습니다."));
+    }
+
+    @Test
+    @DisplayName("매핑 없는 경로 요청은 500이 아니라 404로 응답한다")
+    void unmappedPath_WhenRequested_Returns404() throws Exception {
+        mockMvc.perform(get("/dev/phpinfo.php"))
+                .andExpect(status().isNotFound())
+                .andExpect(jsonPath("$.success").value(false))
+                .andExpect(jsonPath("$.code").value(404))
+                .andExpect(jsonPath("$.message").value("요청한 리소스를 찾을 수 없습니다."));
     }
 
     @Test
