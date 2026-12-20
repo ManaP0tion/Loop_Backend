@@ -12,6 +12,7 @@ import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
 import org.springframework.web.context.request.async.AsyncRequestNotUsableException;
 import org.springframework.web.multipart.MaxUploadSizeExceededException;
+import org.springframework.web.servlet.resource.NoResourceFoundException;
 import org.springframework.web.method.annotation.MethodArgumentTypeMismatchException;
 
 import java.util.List;
@@ -63,6 +64,13 @@ public class GlobalExceptionHandler {
     public ResponseEntity<CommonResponse<Void>> handleMaxUploadSizeExceeded(MaxUploadSizeExceededException e, HttpServletRequest request) {
         logWarn(request, ErrorCode.FILE_TOO_LARGE, e.getMessage());
         return respond(ErrorCode.FILE_TOO_LARGE);
+    }
+
+    // 매핑 없는 경로(/dev/phpinfo.php 같은 스캐너 요청 포함) - 캐치올로 가면 500 + ERROR가 되어 Sentry에 쌓인다.
+    @ExceptionHandler(NoResourceFoundException.class)
+    public ResponseEntity<CommonResponse<Void>> handleNoResource(NoResourceFoundException e, HttpServletRequest request) {
+        logWarn(request, ErrorCode.NOT_FOUND, null);
+        return respond(ErrorCode.NOT_FOUND);
     }
 
     // 클라이언트가 응답 받기 전에 연결을 끊어서(새로고침/이탈/앱 종료/AbortController) 나는 예외 — 서버 장애 아님.
