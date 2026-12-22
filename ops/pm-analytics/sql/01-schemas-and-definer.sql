@@ -25,14 +25,11 @@ VALUES (1, HEX(RANDOM_BYTES(32)));
 
 -- View 소유 계정(DEFINER): 로그인 불가(ACCOUNT LOCK), 비밀번호도 무작위로 만들고 버린다 (화면에 출력되는 값은 저장하지 않고 무시).
 -- View는 SQL SECURITY DEFINER 로 이 계정 권한으로 실행되므로, PM에게 원본 테이블 권한을 줄 필요가 없다.
+-- 권한은 여기서 주지 않는다 → 02a-definer-grants.sql 에서 View가 실제로 읽는 컬럼만 준다.
 CREATE USER IF NOT EXISTS 'analytics_definer'@'localhost'
   IDENTIFIED BY RANDOM PASSWORD
   ACCOUNT LOCK;
 
-GRANT SELECT ON `__APP_DB__`.* TO 'analytics_definer'@'localhost';
-GRANT SELECT ON loop_analytics_private.* TO 'analytics_definer'@'localhost';
-
 -- 확인
 SELECT user, host, account_locked FROM mysql.user WHERE user = 'analytics_definer';
-SHOW GRANTS FOR 'analytics_definer'@'localhost';
 SELECT id, LENGTH(salt) AS salt_len, created_at FROM loop_analytics_private.pseudo_salt;  -- salt 값은 출력하지 않는다

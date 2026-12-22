@@ -236,3 +236,19 @@ GROUP BY m.room_key;
 - 가명 키는 조회할 때마다 계산되므로 **가명 키로 JOIN하면 인덱스를 쓰지 않습니다.** 지금 데이터 규모에서는 문제가 없습니다. 그래도 큰 조회는 `concert_id` 같은 원본 id로 먼저 범위를 좁혀 주세요.
 - `v_chat_messages`는 순서(`seq_in_room`)를 계산하느라 매번 전체 메시지를 읽습니다. 필요한 컬럼만 고르고 결과를 저장해 두는 편이 좋습니다.
 - 운영 DB를 그대로 읽으니, **오래 걸리는 쿼리는 피하고 배포 시간에는 쓰지 말아 주세요.**
+
+---
+
+## 권한 구조 (관리자용)
+
+| 계정 | 권한 | 의미 |
+|---|---|---|
+| `pm_reader` | 위 View 26개에 **개별** `SELECT` | 스키마 전체 권한이 아니므로, View를 새로 만들어도 자동으로 PM에게 열리지 않습니다 |
+| `analytics_definer` (View 소유, 로그인 불가) | 각 View가 실제로 읽는 **원본 컬럼만** 컬럼 단위 `SELECT` | 채팅 본문, 비밀번호, 카카오 회원번호, 닉네임, 자유 입력 텍스트 컬럼에는 View 소유 계정조차 권한이 없습니다 |
+
+View를 추가하거나 고칠 때 확인할 것:
+1. `sql/02-views.sql`: View 정의 (`SELECT *` 금지, 컬럼 나열)
+2. `sql/02a-definer-grants.sql`: 새로 참조하는 원본 컬럼 추가. 빠지면 조회할 때 오류 1356
+3. `sql/03a-pm-reader-grants.sql`: PM에게 열 View 한 줄 추가
+4. 이 문서(VIEWS.md)에 컬럼 설명 추가
+5. 서버에 적용한 뒤 `tools/verify-least-privilege.sh`로 확인 (View 수가 바뀌면 스크립트의 `EXPECTED_VIEWS`도 수정)

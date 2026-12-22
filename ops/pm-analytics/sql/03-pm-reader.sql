@@ -14,9 +14,4 @@ CREATE USER 'pm_reader'@'__PM_HOST__'
   PASSWORD EXPIRE NEVER
   FAILED_LOGIN_ATTEMPTS 5 PASSWORD_LOCK_TIME 1;
 
--- 분석 스키마 SELECT만. 원본 앱 DB·salt 스키마에는 어떤 권한도 주지 않는다.
--- SHOW VIEW는 주지 않는다 (View 정의 SQL 노출 불필요)
-GRANT SELECT ON loop_analytics.* TO 'pm_reader'@'__PM_HOST__';
-
--- 확인
-SHOW GRANTS FOR 'pm_reader'@'__PM_HOST__';
+-- 권한은 03a-pm-reader-grants.sql 에서 View 26개에 개별로 준다 (스키마 전체 권한은 주지 않는다).
