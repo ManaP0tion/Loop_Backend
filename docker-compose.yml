@@ -60,6 +60,9 @@ services:
       MYSQL_DATABASE: ${MYSQL_DATABASE}
       MYSQL_USER: ${MYSQL_USER}
       MYSQL_PASSWORD: ${MYSQL_PASSWORD}
+    # PM 분석용 SSH 터널 전용. 반드시 127.0.0.1로만 연다 (외부 3306/13306 개방 금지) - ops/pm-analytics 참고
+    ports:
+      - "127.0.0.1:13306:3306"
     volumes:
       - mysql-data:/var/lib/mysql
     networks:
