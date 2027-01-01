@@ -73,10 +73,11 @@ public class Performance {
     private int displayOrder;
 
     /**
-     * 예상 곡 수 기본값. 내한(단독)은 출연 정보를 만들 때, 페스티벌은 셋리 투표 대상이 될 때(헤드라이너 지정·셋리 투표 켜기)
+     * 예상 곡 수 기본값(내한 5곡, 페스티벌 20곡). 내한(단독)은 출연 정보를 만들 때, 페스티벌은 셋리 투표 대상이 될 때(헤드라이너 지정·셋리 투표 켜기)
      * 비어 있으면 넣는다. 관리자가 값을 주면 그 값으로 바뀐다.
      */
-    public static final int DEFAULT_SONG_COUNT = 5;
+    private static final int DEFAULT_SOLO_SONG_COUNT = 5;
+    private static final int DEFAULT_FESTIVAL_SONG_COUNT = 20;
 
     /**
      * 예상 곡 수(n). 셋리스트 운영 기준(최대 선택 곡 수, 하이라이트 개수, 적중률 상위 n곡).
@@ -109,7 +110,7 @@ public class Performance {
         p.days.add(1);
         p.headliner = true;
         p.displayOrder = 1;
-        p.expectedSongCount = DEFAULT_SONG_COUNT;
+        p.expectedSongCount = p.defaultSongCount();
         return p;
     }
 
@@ -170,8 +171,13 @@ public class Performance {
 
     private void fillDefaultSongCount() {
         if (expectedSongCount == null) {
-            expectedSongCount = DEFAULT_SONG_COUNT;
+            expectedSongCount = defaultSongCount();
         }
+    }
+
+    /** 공연 형태별 예상 곡 수 기본값. */
+    public int defaultSongCount() {
+        return concert.isFestival() ? DEFAULT_FESTIVAL_SONG_COUNT : DEFAULT_SOLO_SONG_COUNT;
     }
 
     /** 단독 공연 아티스트 교체용. 페스티벌 라인업은 항목을 지우고 다시 추가한다. */

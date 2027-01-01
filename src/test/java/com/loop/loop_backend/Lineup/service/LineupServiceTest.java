@@ -43,7 +43,7 @@ import static org.assertj.core.groups.Tuple.tuple;
 // - 순서는 한 칸씩 이동(맨 앞 UP·맨 뒤 DOWN은 변화 없음).
 // - 셋리 투표 대상 = 헤드라이너(자동 포함) + 관리자가 셋리 투표를 켠 아티스트, 공연당 최대 3명.
 //   대상이 3명이면 새 헤드라이너 지정·셋리 투표 켜기는 400(이미 대상인 항목은 인원이 그대로라 통과). 헤드라이너는 셋리 투표를 끌 수 없다(400).
-//   셋리 투표를 켜면 예상 곡 수가 비어 있을 때 5곡. 응답의 setlistVoteEnabled는 헤드라이너면 항상 true.
+//   셋리 투표를 켜면 예상 곡 수가 비어 있을 때 20곡. 응답의 setlistVoteEnabled는 헤드라이너면 항상 true.
 // - 다른 공연의 라인업 항목은 404. 응답은 항상 그 공연의 라인업 전체.
 // - 셋리스트·투표가 있는 항목은 삭제·셋리 투표 대상에서 빼기(헤드라이너 해제·셋리 투표 끄기) 409. 예상 곡 수는 셋리 투표 대상만.
 // - 동행 무대 검증: 고른 항목이 모두 그 공연 소속이고 그 DAY에 출연해야 하고, 미선택은 통과.
@@ -384,7 +384,7 @@ class LineupServiceTest {
     }
 
     @Test
-    @DisplayName("셋리 투표를 켜면 헤드라이너가 아니어도 대상이 되고 예상 곡 수가 5곡이 되며, 끄면 대상에서 빠진다")
+    @DisplayName("셋리 투표를 켜면 헤드라이너가 아니어도 대상이 되고 예상 곡 수가 20곡이 되며, 끄면 대상에서 빠진다")
     void changeSetlistVote_TogglesTargetAndFillsSongCount() {
         // given
         Long id = idOf(select(1, yuuri), "Yuuri");
@@ -396,7 +396,7 @@ class LineupServiceTest {
         assertThat(on).singleElement().satisfies(r -> {
             assertThat(r.headliner()).isFalse();
             assertThat(r.setlistVoteEnabled()).isTrue();
-            assertThat(r.expectedSongCount()).isEqualTo(5);
+            assertThat(r.expectedSongCount()).isEqualTo(20);
         });
         assertThat(service.changeSetlistVote(festival.getId(), id, false)).singleElement()
                 .satisfies(r -> assertThat(r.setlistVoteEnabled()).isFalse());

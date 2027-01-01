@@ -35,7 +35,7 @@ final class SetlistRules {
     /** 예상 곡 수 n(최대 선택 수·팬 예상 상위 n곡). 미입력이면 기본값. */
     static int expectedSongCount(Performance performance) {
         Integer n = performance.getExpectedSongCount();
-        return n != null ? n : Performance.DEFAULT_SONG_COUNT;
+        return n != null ? n : performance.defaultSongCount();
     }
 
     /** 단독 공연 투표 마감 = 첫날 공연 시작 시각보다 이만큼 앞(공연 직전 트래픽에 투표를 열어 두려고). */
