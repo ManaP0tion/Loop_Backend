@@ -10,16 +10,17 @@ import java.util.Set;
 
 @Getter
 @NoArgsConstructor
-@Schema(description = "동행프로필 생성 요청 DTO")
+@Schema(description = "동행프로필 생성 요청 DTO. 수정은 CompanionUpdateRequestDto")
 public class CompanionRequestDto {
 
     @NotNull(message = "콘서트 ID는 필수입니다")
     @Schema(description = "콘서트 PK", example = "1")
     private Long concertId;
 
-    @NotNull(message = "관람 일차는 필수입니다")
-    @Schema(description = "관람 일차", example = "DAY1")
-    private WatchDay watchDay;
+    // 작성 때만 받는다. 수정은 CompanionUpdateRequestDto(관람일을 바꾸지 않는다 - 채팅·하트·중복 규칙이 관람일에 묶여 있다)
+    @NotNull(message = "관람일은 필수입니다")
+    @Schema(description = "관람할 공연 일정 id(공연 상세의 showtimes[].scheduleId). 이 공연의 일정이 아니면 400", example = "101")
+    private Long scheduleId;
 
     @NotNull(message = "함께 하고 싶은 활동은 필수입니다")
     @Schema(description = "함께 하고 싶은 활동 목록", example = "[\"MEAL\", \"PHOTO\"]")

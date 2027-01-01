@@ -35,15 +35,16 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 // 관리자 라인업 API 요청·응답 요구사항(AD-04, BE-13):
-// - 필수값(day, direction, headliner, enabled)이 없거나 형식이 틀리면 400이고 서비스까지 가지 않는다.
+// - 필수값(scheduleId, direction, headliner, enabled)이 없거나 형식이 틀리면 400이고 서비스까지 가지 않는다.
+// - 출연일은 공연 일정 id로 보낸다(추가: scheduleId, 출연일 변경: scheduleIds). 응답 항목에는 표시용 days와 scheduleIds가 함께 나온다.
 // - 응답은 항상 라인업 전체 목록. 중복 409, 없는 항목 404, 도메인 규칙 위반 400.
 // - 추가·DAY 변경·삭제는 관리자 접근 기록을 남긴다.
 class AdminLineupControllerTest {
 
     private static final String BASE = "/api/admin/concerts/{concertId}/lineup";
     private static final List<LineupItemResponse> LIST = List.of(
-            new LineupItemResponse(10L, 3L, "YOASOBI", "요아소비", "https://img/yoasobi.png", Nationality.JP, List.of(1), true, true, 1, 12),
-            new LineupItemResponse(11L, 4L, "Yuuri", null, null, Nationality.JP, List.of(2, 3), false, false, 2, null));
+            new LineupItemResponse(10L, 3L, "YOASOBI", "요아소비", "https://img/yoasobi.png", Nationality.JP, List.of(1), List.of(101L), true, true, 1, 12),
+            new LineupItemResponse(11L, 4L, "Yuuri", null, null, Nationality.JP, List.of(2, 3), List.of(102L, 103L), false, false, 2, null));
 
     private MockMvc mockMvc;
     private LineupService service;
@@ -80,6 +81,7 @@ class AdminLineupControllerTest {
                 .andExpect(jsonPath("$.data[0].imageUrl").value("https://img/yoasobi.png"))
                 .andExpect(jsonPath("$.data[0].days[0]").value(1))
                 .andExpect(jsonPath("$.data[1].days[1]").value(3))
+                .andExpect(jsonPath("$.data[1].scheduleIds[1]").value(103))
                 .andExpect(jsonPath("$.data[0].headliner").value(true))
                 .andExpect(jsonPath("$.data[0].setlistVoteEnabled").value(true))
                 .andExpect(jsonPath("$.data[1].setlistVoteEnabled").value(false))
@@ -102,13 +104,13 @@ class AdminLineupControllerTest {
         when(service.add(eq(1L), any())).thenReturn(LIST);
 
         mockMvc.perform(post(BASE, 1L).contentType(MediaType.APPLICATION_JSON)
-                        .content("{\"day\": 2, \"artistIds\": [3, 7]}"))
+                        .content("{\"scheduleId\": 102, \"artistIds\": [3, 7]}"))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.data.length()").value(2));
 
         ArgumentCaptor<LineupAddRequest> captor = ArgumentCaptor.forClass(LineupAddRequest.class);
         verify(service).add(eq(1L), captor.capture());
-        assertThat(captor.getValue().day()).isEqualTo(2);
+        assertThat(captor.getValue().scheduleId()).isEqualTo(102L);
         assertThat(captor.getValue().artistIds()).containsExactly(3L, 7L);
         assertThat(captor.getValue().name()).isNull();
         verifyLogged("ADD_LINEUP");
@@ -119,7 +121,7 @@ class AdminLineupControllerTest {
         when(service.add(eq(1L), any())).thenReturn(LIST);
 
         mockMvc.perform(post(BASE, 1L).contentType(MediaType.APPLICATION_JSON)
-                        .content("{\"day\": 1, \"name\": \"Vaundy\", \"imageUrl\": \"https://img/v.png\"}"))
+                        .content("{\"scheduleId\": 101, \"name\": \"Vaundy\", \"imageUrl\": \"https://img/v.png\"}"))
                 .andExpect(status().isOk());
 
         ArgumentCaptor<LineupAddRequest> captor = ArgumentCaptor.forClass(LineupAddRequest.class);
@@ -130,8 +132,8 @@ class AdminLineupControllerTest {
 
     @ParameterizedTest(name = "{0}")
     @ValueSource(strings = {
-            "{\"artistIds\": [3]}",                                     // day 없음
-            "{\"day\": \"DAY1\", \"artistIds\": [3]}",                  // day 형식 오류
+            "{\"artistIds\": [3]}",                                     // scheduleId 없음
+            "{\"scheduleId\": \"DAY1\", \"artistIds\": [3]}",           // scheduleId 형식 오류
     })
     void 추가_요청이_잘못되면_400이고_서비스를_부르지_않는다(String body) throws Exception {
         mockMvc.perform(post(BASE, 1L).contentType(MediaType.APPLICATION_JSON).content(body))
@@ -143,18 +145,18 @@ class AdminLineupControllerTest {
     @Test
     void 직접_입력_이름이_100자를_넘으면_400이고_서비스를_부르지_않는다() throws Exception {
         mockMvc.perform(post(BASE, 1L).contentType(MediaType.APPLICATION_JSON)
-                        .content("{\"day\": 1, \"name\": \"" + "a".repeat(101) + "\"}"))
+                        .content("{\"scheduleId\": 101, \"name\": \"" + "a".repeat(101) + "\"}"))
                 .andExpect(status().isBadRequest());
 
         verifyNoInteractions(service, accessLog);
     }
 
     @Test
-    void 같은_DAY_중복이면_409이고_기록을_남기지_않는다() throws Exception {
+    void 같은_날_중복이면_409이고_기록을_남기지_않는다() throws Exception {
         when(service.add(eq(1L), any())).thenThrow(new BusinessException(ErrorCode.DUPLICATE_LINEUP));
 
         mockMvc.perform(post(BASE, 1L).contentType(MediaType.APPLICATION_JSON)
-                        .content("{\"day\": 1, \"artistIds\": [3]}"))
+                        .content("{\"scheduleId\": 101, \"artistIds\": [3]}"))
                 .andExpect(status().isConflict())
                 .andExpect(jsonPath("$.code").value(409));
 
@@ -163,35 +165,45 @@ class AdminLineupControllerTest {
 
     @Test
     void 도메인_규칙_위반은_400() throws Exception {
-        when(service.add(eq(1L), any())).thenThrow(new IllegalArgumentException("DAY 범위 밖"));
+        when(service.add(eq(1L), any())).thenThrow(new IllegalArgumentException("페스티벌이 아님"));
 
         mockMvc.perform(post(BASE, 1L).contentType(MediaType.APPLICATION_JSON)
-                        .content("{\"day\": 9, \"artistIds\": [3]}"))
+                        .content("{\"scheduleId\": 101, \"artistIds\": [3]}"))
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.code").value(400));
+    }
+
+    @Test
+    void 이_공연의_일정이_아니면_400() throws Exception {
+        when(service.add(eq(1L), any())).thenThrow(new BusinessException(ErrorCode.INVALID_CONCERT_SCHEDULE));
+
+        mockMvc.perform(post(BASE, 1L).contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"scheduleId\": 999, \"artistIds\": [3]}"))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.message").value(ErrorCode.INVALID_CONCERT_SCHEDULE.getMessage()));
     }
 
     // ---------- DAY 변경 · 삭제 ----------
 
     @Test
-    @DisplayName("출연 DAY 변경 요청은 목록 그대로 서비스로 전달되고 기록이 남는다")
-    void replaceDays_WithDays_DelegatesAndLogs() throws Exception {
+    @DisplayName("출연일 변경 요청은 일정 id 목록 그대로 서비스로 전달되고 기록이 남는다")
+    void replaceSchedules_WithScheduleIds_DelegatesAndLogs() throws Exception {
         // given
-        when(service.replaceDays(1L, 10L, List.of(2, 3))).thenReturn(LIST);
+        when(service.replaceSchedules(1L, 10L, List.of(102L, 103L))).thenReturn(LIST);
 
         // when & then
         mockMvc.perform(put(BASE + "/{lineupId}/days", 1L, 10L).contentType(MediaType.APPLICATION_JSON)
-                        .content("{\"days\": [2, 3]}"))
+                        .content("{\"scheduleIds\": [102, 103]}"))
                 .andExpect(status().isOk());
-        verify(service).replaceDays(1L, 10L, List.of(2, 3));
+        verify(service).replaceSchedules(1L, 10L, List.of(102L, 103L));
         verifyLogged("UPDATE_LINEUP");
     }
 
     @Test
-    @DisplayName("출연 DAY가 없거나 빈 목록이거나 null이 섞이면 400이고 서비스를 호출하지 않는다")
-    void replaceDays_WithMissingOrEmptyDays_Returns400() throws Exception {
+    @DisplayName("출연일이 없거나 빈 목록이거나 null이 섞이면 400이고 서비스를 호출하지 않는다")
+    void replaceSchedules_WithMissingOrEmptyScheduleIds_Returns400() throws Exception {
         // when & then
-        for (String body : List.of("{}", "{\"days\": []}", "{\"days\": [1, null]}")) {
+        for (String body : List.of("{}", "{\"scheduleIds\": []}", "{\"scheduleIds\": [101, null]}")) {
             mockMvc.perform(put(BASE + "/{lineupId}/days", 1L, 10L).contentType(MediaType.APPLICATION_JSON).content(body))
                     .andExpect(status().isBadRequest());
         }

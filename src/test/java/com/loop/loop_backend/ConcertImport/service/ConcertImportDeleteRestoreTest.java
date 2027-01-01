@@ -14,15 +14,14 @@ import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 
-import java.util.List;
 import java.util.Optional;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
-import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
-// 공연 삭제 · 복원 요구사항: 공연을 지우면 대기열 행이 삭제됨 상태로 남고, 복원하면 검토 대기로 돌아간다.
+// 공연 복원 요구사항: 삭제된 공연의 대기열 행을 복원하면 검토 대기로 돌아간다.
+// (공연을 지울 때 대기열 행을 삭제됨으로 바꾸는 것은 공통 공연 삭제 로직이 한다 - ConcertDeletionServiceTest)
 @ExtendWith(MockitoExtension.class)
 class ConcertImportDeleteRestoreTest {
 
@@ -41,29 +40,6 @@ class ConcertImportDeleteRestoreTest {
         pendingImport.markApproved(31L);
         pendingImport.markDeleted();
         return pendingImport;
-    }
-
-    @Test
-    @DisplayName("공연을 삭제하면 그 공연을 만든 대기열 행이 삭제됨 상태가 되고 공연 참조가 비워진다")
-    void markDeletedByConcert_WhenImportExists_MarksDeleted() {
-        pendingImport.markApproved(31L);
-        when(importRepository.findByPublishedConcertId(31L)).thenReturn(List.of(pendingImport));
-
-        service.markDeletedByConcert(31L);
-
-        assertThat(pendingImport.getStatus()).isEqualTo(ImportStatus.DELETED);
-        assertThat(pendingImport.getPublishedConcertId()).isNull();
-        assertThat(pendingImport.getReviewedAt()).isNotNull();
-    }
-
-    @Test
-    @DisplayName("대기열 행 없이 직접 만든 공연을 삭제해도 예외가 나지 않는다")
-    void markDeletedByConcert_WhenNoImport_DoesNothing() {
-        when(importRepository.findByPublishedConcertId(31L)).thenReturn(List.of());
-
-        service.markDeletedByConcert(31L);
-
-        verify(importRepository).findByPublishedConcertId(31L);
     }
 
     @Test

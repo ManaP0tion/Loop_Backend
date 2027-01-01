@@ -8,6 +8,7 @@ import com.loop.loop_backend.ConcertScrap.service.ConcertScrapService;
 import com.loop.loop_backend.common.exception.BusinessException;
 import com.loop.loop_backend.common.exception.ErrorCode;
 import com.loop.loop_backend.common.exception.GlobalExceptionHandler;
+import com.loop.loop_backend.support.ConcertFixtures;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -90,8 +91,8 @@ class ConcertScrapControllerTest {
     // ── GET /api/users/me/scraps?period= ─────────────────────────────────
 
     private static Concert concert(String title, LocalDate startDate) {
-        Concert concert = Concert.builder().title(title).category(ConcertCategory.STAGE)
-                .startDate(startDate).endDate(startDate).build();
+        Concert concert = ConcertFixtures.period(Concert.builder().title(title).category(ConcertCategory.STAGE).build(),
+                startDate, startDate);
         ReflectionTestUtils.setField(concert, "id", CONCERT_ID);
         return concert;
     }

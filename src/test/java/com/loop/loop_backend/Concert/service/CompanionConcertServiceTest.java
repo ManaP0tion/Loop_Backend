@@ -1,7 +1,6 @@
 package com.loop.loop_backend.Concert.service;
 
 import com.loop.loop_backend.CompanionPost.domain.CompanionPost;
-import com.loop.loop_backend.CompanionPost.domain.WatchDay;
 import com.loop.loop_backend.CompanionPost.repository.CompanionPostRepository;
 import com.loop.loop_backend.Concert.domain.CompanionStatus;
 import com.loop.loop_backend.Concert.domain.Concert;
@@ -9,6 +8,7 @@ import com.loop.loop_backend.Concert.domain.ConcertCategory;
 import com.loop.loop_backend.Concert.dto.CompanionConcertDto;
 import com.loop.loop_backend.Concert.dto.CompanionConcertListDto;
 import com.loop.loop_backend.Concert.repository.ConcertRepository;
+import com.loop.loop_backend.support.ConcertFixtures;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -55,17 +55,16 @@ class CompanionConcertServiceTest {
         Concert concert = Concert.builder()
                 .title("공연" + id)
                 .category(ConcertCategory.FESTIVAL)
-                .startDate(start)
-                .endDate(end)
                 .published(published)
                 .build();
         ReflectionTestUtils.setField(concert, "id", id);
+        ConcertFixtures.withScheduleIds(ConcertFixtures.period(concert, start, end));
         concert.changeCompanionEnabled(true);
         return concert;
     }
 
-    private CompanionPost myPost(Concert concert, WatchDay watchDay) {
-        return CompanionPost.builder().concert(concert).watchDay(watchDay).build();
+    private CompanionPost myPost(Concert concert, int day) {
+        return CompanionPost.builder().concert(concert).schedule(ConcertFixtures.day(concert, day)).build();
     }
 
     private void listReturns(List<Concert> concerts, long openCount) {
@@ -91,7 +90,7 @@ class CompanionConcertServiceTest {
         Concert notMine = concert(2L, today.plusDays(2), today.plusDays(2), true);
         listReturns(List.of(mine, notMine), 2);
         when(companionPostRepository.findAllByUser_IdAndConcert_IdIn(anyLong(), anyCollection()))
-                .thenReturn(List.of(myPost(mine, WatchDay.DAY1)));
+                .thenReturn(List.of(myPost(mine, 1)));
 
         CompanionConcertListDto result = concertService.getCompanionOpenConcerts(null, USER_ID);
 
@@ -111,9 +110,9 @@ class CompanionConcertServiceTest {
         listReturns(List.of(onlyExpired, hasUpcomingDay), 2);
         when(companionPostRepository.findAllByUser_IdAndConcert_IdIn(anyLong(), anyCollection()))
                 .thenReturn(List.of(
-                        myPost(onlyExpired, WatchDay.DAY1),
-                        myPost(hasUpcomingDay, WatchDay.DAY1),
-                        myPost(hasUpcomingDay, WatchDay.DAY4)));
+                        myPost(onlyExpired, 1),
+                        myPost(hasUpcomingDay, 1),
+                        myPost(hasUpcomingDay, 4)));
 
         CompanionConcertListDto result = concertService.getCompanionOpenConcerts(null, USER_ID);
 

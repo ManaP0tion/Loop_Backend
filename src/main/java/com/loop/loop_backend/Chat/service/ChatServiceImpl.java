@@ -363,11 +363,11 @@ public class ChatServiceImpl implements ChatService {
     //  2) room.post 주인 == 나(=내가 host) → room.post는 "내 글"이라 상대 프로필이 아니다.
     //     예전엔 이 경우를 그냥 room.post.id로 반환해서 host가 프로필을 누르면 "내 프로필"이
     //     열리는 버그가 있었고, 이후 null 처리로 막았지만 그러면 host는 상대 프로필을 아예 못 봤다.
-    //     이제는 상대 참여자가 쓴 "같은 콘서트·같은 관람일(watchDay)" 글을 찾아 링크한다.
-    //     채팅 시작 게이트(existsMyCompanion)가 "상대 글과 동일 concert+watchDay에 내 글이 있어야
-    //     채팅 가능"을 이미 강제하고, companion_posts는 (user, concert, watchDay) 유니크라
+    //     이제는 상대 참여자가 쓴 "같은 관람일(공연 일정)" 글을 찾아 링크한다.
+    //     채팅 시작 게이트(existsMyCompanion)가 "상대 글과 같은 관람일에 내 글이 있어야
+    //     채팅 가능"을 이미 강제하고, companion_posts는 (user, schedule) 유니크라
     //     이 조회 결과는 항상 0 또는 1개다. 상대가 글을 지웠으면 null → 링크만 빠진다.
-    // ponytail: "같은 watchDay" 커플링은 위 게이트 규칙을 그대로 따른 것. 규칙이 바뀌면 여기도 같이 손봐야 함.
+    // ponytail: "같은 관람일" 커플링은 위 게이트 규칙을 그대로 따른 것. 규칙이 바뀌면 여기도 같이 손봐야 함.
     private Long resolveOtherCompanionId(ChatRoom room, Long viewerId) {
         if (room.getPost() == null) return null;
         if (!room.getPost().getUser().getId().equals(viewerId)) {
@@ -377,7 +377,7 @@ public class ChatServiceImpl implements ChatService {
         Long otherId = resolveOtherUserId(room.getId(), viewerId);
         if (otherId == null) return null;
         return companionPostRepository
-                .findByUser_IdAndConcert_IdAndWatchDay(otherId, room.getConcertId(), room.getPost().getWatchDay())
+                .findByUser_IdAndSchedule_Id(otherId, room.getPost().getSchedule().getId())
                 .map(CompanionPost::getId)
                 .orElse(null);
     }

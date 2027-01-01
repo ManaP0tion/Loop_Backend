@@ -54,7 +54,7 @@ public class ConcertPastDetailDto {
     @Schema(description = "공연 종료일", types = {"string", "null"})
     private final LocalDate endDate;
 
-    @Schema(description = "DAY별 공연 시각. 기간의 모든 DAY가 순서대로 나오고 미정인 DAY는 startTime이 null",
+    @Schema(description = "공연 일정(DAY별 시각). 날짜순이고 이어지지 않은 날짜도 DAY가 이어진다. 시각 미정이면 startTime이 null",
             requiredMode = Schema.RequiredMode.REQUIRED)
     private final List<ConcertShowtimeDto> showtimes;
 

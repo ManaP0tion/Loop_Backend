@@ -7,7 +7,6 @@ import com.loop.loop_backend.CompanionHeart.dto.HeartedConcertListDto;
 import com.loop.loop_backend.CompanionHeart.dto.HeartedConcertSummaryDto;
 import com.loop.loop_backend.CompanionHeart.repository.CompanionHeartRepository;
 import com.loop.loop_backend.CompanionPost.domain.CompanionPost;
-import com.loop.loop_backend.CompanionPost.domain.WatchDay;
 import com.loop.loop_backend.CompanionPost.dto.CompanionResponseDto;
 import com.loop.loop_backend.CompanionPost.dto.CompanionResponseDto.HashtagSummary;
 import com.loop.loop_backend.CompanionPost.repository.CompanionPostRepository;
@@ -28,12 +27,12 @@ import java.time.LocalDateTime;
 import java.time.ZoneId;
 import java.util.ArrayList;
 import java.util.Comparator;
-import java.util.EnumMap;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.TreeMap;
 import java.util.stream.Collectors;
 
 @Service
@@ -144,11 +143,15 @@ public class CompanionHeartServiceImpl implements CompanionHeartService {
                 companionHeartRepository.findAllByUser_IdAndCompanionPost_Concert_IdOrderByCreatedAtDesc(userId, concertId));
 
         Map<Long, List<HashtagSummary>> hashtags = hashtagsByAuthor(hearts);
-        Map<WatchDay, List<CompanionResponseDto>> days = new EnumMap<>(WatchDay.class);
+        // 키는 예전과 같은 "DAY1" 문자열. DAY 번호(일정 날짜순)로 정렬한다 - 문자열 순이면 DAY10이 DAY2보다 앞선다
+        Map<Integer, List<CompanionResponseDto>> byDay = new TreeMap<>();
         for (CompanionHeart heart : hearts) {
-            days.computeIfAbsent(heart.getCompanionPost().getWatchDay(), k -> new ArrayList<>())
+            CompanionPost post = heart.getCompanionPost();
+            byDay.computeIfAbsent(concert.dayOf(post.getSchedule()), k -> new ArrayList<>())
                     .add(toResponse(heart, hashtags));
         }
+        Map<String, List<CompanionResponseDto>> days = new LinkedHashMap<>();
+        byDay.forEach((day, posts) -> days.put("DAY" + day, posts));
 
         return new HeartedConcertDetailDto(
                 concert.getId(),

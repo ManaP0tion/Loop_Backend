@@ -96,10 +96,22 @@ SELECT
   (c.x_url IS NOT NULL) + 0                AS has_x
 FROM `__APP_DB__`.concerts c;
 
+-- 공연 일정(날짜별 한 건). day_no는 날짜순으로 센 DAY 번호(표시값 - 가운데 날짜가 추가되면 바뀐다). 식별은 schedule_id
+CREATE OR REPLACE DEFINER = 'analytics_definer'@'localhost' SQL SECURITY DEFINER
+VIEW v_concert_schedules AS
+SELECT
+  cs.id                                                                  AS schedule_id,
+  cs.concert_id,
+  cs.show_date,
+  cs.start_time,
+  ROW_NUMBER() OVER (PARTITION BY cs.concert_id ORDER BY cs.show_date)   AS day_no
+FROM `__APP_DB__`.concert_schedules cs;
+
+-- 예전 이름 그대로(공연 일정 구조 변경 전 분석 호환). 이관 전에는 concert_showtimes 테이블이었다
 CREATE OR REPLACE DEFINER = 'analytics_definer'@'localhost' SQL SECURITY DEFINER
 VIEW v_concert_showtimes AS
-SELECT st.concert_id, st.show_date, st.start_time
-FROM `__APP_DB__`.concert_showtimes st;
+SELECT cs.concert_id, cs.show_date, cs.start_time
+FROM `__APP_DB__`.concert_schedules cs;
 
 CREATE OR REPLACE DEFINER = 'analytics_definer'@'localhost' SQL SECURITY DEFINER
 VIEW v_concert_presales AS
@@ -209,10 +221,20 @@ SELECT
   pf.expected_song_count
 FROM `__APP_DB__`.performances pf;
 
+-- 페스티벌 라인업의 출연 일정. 단독 공연 출연 정보는 일정에 연결하지 않는다(공연 일정 전체가 출연일)
+CREATE OR REPLACE DEFINER = 'analytics_definer'@'localhost' SQL SECURITY DEFINER
+VIEW v_performance_schedules AS
+SELECT ps.performance_id, ps.schedule_id, cs.show_date
+FROM `__APP_DB__`.performance_schedules ps
+JOIN `__APP_DB__`.concert_schedules cs ON cs.id = ps.schedule_id;
+
+-- 예전 이름 그대로: 출연 DAY 번호(날짜순). 이관 전과 달리 단독 공연 출연 정보의 DAY 1 행은 없다
 CREATE OR REPLACE DEFINER = 'analytics_definer'@'localhost' SQL SECURITY DEFINER
 VIEW v_performance_days AS
-SELECT pd.performance_id, pd.day_no
-FROM `__APP_DB__`.performance_days pd;
+SELECT ps.performance_id, d.day_no
+FROM `__APP_DB__`.performance_schedules ps
+JOIN (SELECT id, ROW_NUMBER() OVER (PARTITION BY concert_id ORDER BY show_date) AS day_no
+        FROM `__APP_DB__`.concert_schedules) d ON d.id = ps.schedule_id;
 
 CREATE OR REPLACE DEFINER = 'analytics_definer'@'localhost' SQL SECURITY DEFINER
 VIEW v_setlists AS
@@ -260,13 +282,17 @@ SELECT
   LEFT(SHA2(CONCAT(s.salt, ':p:', cp.id), 256), 16)                 AS post_key,
   LEFT(SHA2(CONCAT(s.salt, ':u:', cp.user_id), 256), 16)            AS user_key,
   cp.concert_id,
-  cp.watch_day,
+  CONCAT('DAY', d.day_no)                                           AS watch_day,   -- 관람일의 DAY 번호(날짜순). 예전과 같은 'DAY1' 형식, DAY5 이상 가능
   cp.watch_style,
   cp.visible + 0                                                    AS visible,
   cp.same_gender_only + 0                                           AS same_gender_only,
   CAST(DATE_FORMAT(cp.created_at, '%Y-%m-%d %H:00:00') AS DATETIME) AS created_hour,
-  CAST(DATE_FORMAT(cp.updated_at, '%Y-%m-%d %H:00:00') AS DATETIME) AS updated_hour
+  CAST(DATE_FORMAT(cp.updated_at, '%Y-%m-%d %H:00:00') AS DATETIME) AS updated_hour,
+  cp.schedule_id,                                                                   -- 관람일(공연 일정)
+  d.show_date                                                       AS watch_date
 FROM `__APP_DB__`.companion_posts cp
+JOIN (SELECT id, show_date, ROW_NUMBER() OVER (PARTITION BY concert_id ORDER BY show_date) AS day_no
+        FROM `__APP_DB__`.concert_schedules) d ON d.id = cp.schedule_id
 JOIN loop_analytics_private.pseudo_salt s ON s.id = 1;
 
 CREATE OR REPLACE DEFINER = 'analytics_definer'@'localhost' SQL SECURITY DEFINER

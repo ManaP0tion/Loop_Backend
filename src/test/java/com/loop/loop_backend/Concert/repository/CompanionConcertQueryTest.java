@@ -2,6 +2,7 @@ package com.loop.loop_backend.Concert.repository;
 
 import com.loop.loop_backend.Concert.domain.Concert;
 import com.loop.loop_backend.Concert.domain.ConcertCategory;
+import com.loop.loop_backend.support.ConcertFixtures;
 import jakarta.persistence.EntityManager;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -41,13 +42,11 @@ class CompanionConcertQueryTest {
 
     // 관리자 조작으로 상태를 만든다: 단독 공연은 미오픈으로 시작 → ON하면 모집 중 → OFF하면 마감
     private Concert persist(String title, LocalDate start, LocalDate end, boolean published, Companion companion) {
-        Concert concert = Concert.builder()
+        Concert concert = ConcertFixtures.period(Concert.builder()
                 .title(title)
                 .category(ConcertCategory.STAGE)
-                .startDate(start)
-                .endDate(end)
                 .published(published)
-                .build();
+                .build(), start, end);
         if (companion != Companion.NEVER_OPENED) concert.changeCompanionEnabled(true);
         if (companion == Companion.CLOSED) concert.changeCompanionEnabled(false);
         em.persist(concert);
@@ -73,8 +72,8 @@ class CompanionConcertQueryTest {
     @Test
     @DisplayName("페스티벌은 처음부터 모집 중이라 단독 공연과 함께 나온다")
     void festivalAndStageMixed() {
-        em.persist(Concert.builder().title("페스티벌").category(ConcertCategory.FESTIVAL)
-                .startDate(today.plusDays(2)).endDate(today.plusDays(3)).published(true).build());
+        em.persist(ConcertFixtures.period(Concert.builder().title("페스티벌").category(ConcertCategory.FESTIVAL).published(true).build(),
+                today.plusDays(2), today.plusDays(3)));
         opened("단독", today.plusDays(1), today.plusDays(1));
 
         assertThat(titles(Pageable.unpaged())).containsExactly("단독", "페스티벌");

@@ -9,6 +9,7 @@ import com.loop.loop_backend.User.domain.Status;
 import com.loop.loop_backend.User.domain.User;
 import com.loop.loop_backend.User.repository.MailRecipient;
 import com.loop.loop_backend.User.repository.UserRepository;
+import com.loop.loop_backend.support.ConcertFixtures;
 import jakarta.persistence.EntityManager;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -49,10 +50,9 @@ class NewConcertNotificationServiceTest {
     }
 
     private Concert publishedAt(String title, ConcertCategory category, LocalDate endDate, LocalDateTime publishedAt) {
-        Concert concert = Concert.builder()
+        Concert concert = ConcertFixtures.period(Concert.builder()
                 .title(title).category(category)
-                .startDate(endDate.minusDays(1)).endDate(endDate)
-                .build();
+                .build(), endDate.minusDays(1), endDate);
         concert.changePublished(true, publishedAt);
         return concertRepository.save(concert);
     }
@@ -154,12 +154,10 @@ class NewConcertNotificationServiceTest {
     @Test
     @DisplayName("공개 시각 기록이 없는 기존 공개 공연과 비공개 공연은 대상이 아니다")
     void legacyOrUnpublishedConcert_IsNotClaimed() {
-        concertRepository.save(Concert.builder()
-                .title("기존 공개 공연").category(ConcertCategory.STAGE).published(true)
-                .startDate(TODAY.plusDays(10)).endDate(TODAY.plusDays(10)).build());
-        concertRepository.save(Concert.builder()
-                .title("비공개 공연").category(ConcertCategory.STAGE)
-                .startDate(TODAY.plusDays(10)).endDate(TODAY.plusDays(10)).build());
+        concertRepository.save(ConcertFixtures.period(Concert.builder()
+                .title("기존 공개 공연").category(ConcertCategory.STAGE).published(true).build(), TODAY.plusDays(10), TODAY.plusDays(10)));
+        concertRepository.save(ConcertFixtures.period(Concert.builder()
+                .title("비공개 공연").category(ConcertCategory.STAGE).build(), TODAY.plusDays(10), TODAY.plusDays(10)));
 
         assertThat(claim(NOW)).isEmpty();
     }

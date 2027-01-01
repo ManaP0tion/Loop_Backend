@@ -1,6 +1,5 @@
 package com.loop.loop_backend.Notification.listener;
 
-import com.loop.loop_backend.CompanionPost.domain.WatchDay;
 import com.loop.loop_backend.CompanionPost.event.CompanionCreatedEvent;
 import com.loop.loop_backend.Notification.service.DiscordNotificationService;
 import org.junit.jupiter.api.BeforeEach;
@@ -45,7 +44,7 @@ class CompanionDiscordNotificationListenerTest {
     void handleCompanionCreated_SendsSummaryToCompanionChannel() {
         // when
         listener.handleCompanionCreated(new CompanionCreatedEvent(12L, "YOASOBI ASIA TOUR 2026",
-                WatchDay.DAY2, LocalDate.of(2026, 11, 4), "새벽베텔기우스", "같이 즐겁게 봐요!"));
+                "DAY2", LocalDate.of(2026, 11, 4), "새벽베텔기우스", "같이 즐겁게 봐요!"));
 
         // then
         assertThat(sentMessage()).isEqualTo("""
@@ -61,7 +60,7 @@ class CompanionDiscordNotificationListenerTest {
     void handleCompanionCreated_UndatedConcertAndNoMessage() {
         // when
         listener.handleCompanionCreated(new CompanionCreatedEvent(13L, "SUMMER SONIC 2026",
-                WatchDay.DAY1, null, "달빛고래", null));
+                "DAY1", null, "달빛고래", null));
 
         // then
         String message = sentMessage();
@@ -73,7 +72,7 @@ class CompanionDiscordNotificationListenerTest {
     @DisplayName("하고 싶은 말이 공백뿐이어도 -로 보낸다")
     void handleCompanionCreated_BlankMessage() {
         // when
-        listener.handleCompanionCreated(new CompanionCreatedEvent(14L, "공연", WatchDay.DAY1, null, "달빛고래", "   "));
+        listener.handleCompanionCreated(new CompanionCreatedEvent(14L, "공연", "DAY1", null, "달빛고래", "   "));
 
         // then
         assertThat(sentMessage()).endsWith("하고 싶은 말: -");

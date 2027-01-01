@@ -13,6 +13,7 @@ import com.loop.loop_backend.User.repository.UserRepository;
 import com.loop.loop_backend.common.exception.BusinessException;
 import com.loop.loop_backend.common.exception.ErrorCode;
 import com.loop.loop_backend.common.time.ExpiryCutoff;
+import com.loop.loop_backend.support.ConcertFixtures;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.ArgumentCaptor;
@@ -52,12 +53,10 @@ class ConcertScrapServiceImplTest {
     @InjectMocks ConcertScrapServiceImpl concertScrapService;
 
     private Concert concert(Long id, String title) {
-        Concert concert = Concert.builder()
+        Concert concert = ConcertFixtures.period(Concert.builder()
                 .title(title)
                 .category(ConcertCategory.STAGE)
-                .startDate(LocalDate.of(2026, 12, 1))
-                .endDate(LocalDate.of(2026, 12, 1))
-                .build();
+                .build(), LocalDate.of(2026, 12, 1), LocalDate.of(2026, 12, 1));
         ReflectionTestUtils.setField(concert, "id", id);
         return concert;
     }
@@ -162,8 +161,8 @@ class ConcertScrapServiceImplTest {
     // 지난 스크랩에는 둘 다 쓰지 않아 null이고, 알림을 조회하지도 않는다.
 
     private Concert startingOn(Long id, LocalDate startDate) {
-        Concert concert = Concert.builder().title("공연" + id).category(ConcertCategory.STAGE)
-                .startDate(startDate).endDate(startDate).build();
+        Concert concert = ConcertFixtures.period(Concert.builder().title("공연" + id).category(ConcertCategory.STAGE).build(),
+                startDate, startDate);
         ReflectionTestUtils.setField(concert, "id", id);
         return concert;
     }

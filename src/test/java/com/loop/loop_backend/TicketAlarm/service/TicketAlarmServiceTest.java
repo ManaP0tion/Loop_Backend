@@ -20,6 +20,7 @@ import com.loop.loop_backend.User.domain.User;
 import com.loop.loop_backend.User.repository.UserRepository;
 import com.loop.loop_backend.common.exception.BusinessException;
 import com.loop.loop_backend.common.exception.ErrorCode;
+import com.loop.loop_backend.support.ConcertFixtures;
 import jakarta.persistence.EntityManager;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -69,8 +70,8 @@ class TicketAlarmServiceTest {
     }
 
     private Concert concert(boolean published) {
-        Concert concert = Concert.builder().title("YUURI LIVE").category(ConcertCategory.STAGE)
-                .startDate(LocalDate.of(2026, 12, 5)).endDate(LocalDate.of(2026, 12, 5)).build();
+        Concert concert = ConcertFixtures.period(Concert.builder().title("YUURI LIVE").category(ConcertCategory.STAGE).build(),
+                LocalDate.of(2026, 12, 5), LocalDate.of(2026, 12, 5));
         concert.changePublished(published, LocalDateTime.now());
         return concertRepository.save(concert);
     }

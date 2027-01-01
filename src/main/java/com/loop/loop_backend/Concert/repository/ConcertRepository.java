@@ -5,8 +5,10 @@ import com.loop.loop_backend.Concert.domain.ConcertCategory;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.Lock;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
+import jakarta.persistence.LockModeType;
 
 import java.time.LocalDate;
 import java.time.LocalDateTime;
@@ -15,6 +17,15 @@ import java.util.List;
 import java.util.Optional;
 
 public interface ConcertRepository extends JpaRepository<Concert, Long> {
+
+    /**
+     * 어드민 공연 수정 전용: 공연 행에 쓰기 락(SELECT ... FOR UPDATE)을 걸고 읽는다. 락은 트랜잭션이 끝날 때(커밋·롤백) 풀린다.
+     * 같은 공연의 수정이 겹치면 나중 요청이 여기서 기다렸다가 앞 수정이 반영된 일정을 읽는다 - 일정과 시작일·종료일이 어긋나지 않게.
+     * 공연 행만 잠근다(일정·연관 테이블은 잠그지 않는다). 조회에는 쓰지 않는다.
+     */
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
+    @Query("SELECT c FROM Concert c WHERE c.id = :id")
+    Optional<Concert> findByIdForUpdate(@Param("id") Long id);
 
     // 동행 모집 공연 목록의 조건. 사용자에게 보이는 동행 상태(Concert.companionStatusForUsers)를 SQL로 옮긴 것이라 그 규칙이 바뀌면 함께 바꾼다.
     // - 사용자에게 모집 중 = 공개 + 저장 상태 OPEN

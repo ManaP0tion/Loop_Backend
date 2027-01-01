@@ -8,7 +8,6 @@ import com.loop.loop_backend.CompanionHeart.dto.HeartedConcertSummaryDto;
 import com.loop.loop_backend.CompanionHeart.repository.CompanionHeartRepository;
 import com.loop.loop_backend.CompanionPost.domain.CompanionActivity;
 import com.loop.loop_backend.CompanionPost.domain.CompanionPost;
-import com.loop.loop_backend.CompanionPost.domain.WatchDay;
 import com.loop.loop_backend.CompanionPost.dto.CompanionResponseDto;
 import com.loop.loop_backend.CompanionPost.repository.CompanionPostRepository;
 import com.loop.loop_backend.HashTag.domain.UserHashtag;
@@ -23,6 +22,7 @@ import com.loop.loop_backend.User.repository.UserRepository;
 import com.loop.loop_backend.Venue.domain.Venue;
 import com.loop.loop_backend.common.exception.BusinessException;
 import com.loop.loop_backend.common.exception.ErrorCode;
+import com.loop.loop_backend.support.ConcertFixtures;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.InjectMocks;
@@ -69,22 +69,32 @@ class CompanionHeartServiceImplTest {
         return user;
     }
 
+    // 만료되지 않는 관람일(먼 미래). 만료를 보는 테스트는 날짜를 직접 준다
+    private static final LocalDate FAR_FUTURE = LocalDate.now().plusYears(1);
+
+    /** 이틀짜리 공연(DAY1, DAY2) */
     private Concert testConcert(long id, String title) {
-        return testConcert(id, title, null);
+        return testConcert(id, title, FAR_FUTURE);
     }
 
+    /** startDate부터 이틀짜리 공연(DAY1 = startDate) */
     private Concert testConcert(long id, String title, LocalDate startDate) {
         Concert concert = Concert.builder().title(title).category(ConcertCategory.STAGE)
-                .startDate(startDate).venue(title + " 공연장").build();
+                .venue(title + " 공연장").build();
         ReflectionTestUtils.setField(concert, "id", id);
-        return concert;
+        return withSchedules(concert, startDate, 2);
     }
 
-    private CompanionPost testPost(long id, User author, Concert concert, WatchDay watchDay) {
+    /** mock 테스트라 저장하지 않으므로 일정에 id를 직접 붙인다 */
+    private static Concert withSchedules(Concert concert, LocalDate start, int days) {
+        return ConcertFixtures.withScheduleIds(ConcertFixtures.scheduledDays(concert, start, days));
+    }
+
+    private CompanionPost testPost(long id, User author, Concert concert, int day) {
         CompanionPost post = CompanionPost.builder()
                 .user(author)
                 .concert(concert)
-                .watchDay(watchDay)
+                .schedule(ConcertFixtures.day(concert, day))
                 .activities(Set.of(CompanionActivity.MEAL))
                 .build();
         ReflectionTestUtils.setField(post, "id", id);
@@ -97,7 +107,7 @@ class CompanionHeartServiceImplTest {
     void 하트를_누르면_저장된다() {
         User author = testUser(AUTHOR_ID);
         Concert concert = testConcert(100L, "콘서트1");
-        CompanionPost post = testPost(COMPANION_ID, author, concert, WatchDay.DAY1);
+        CompanionPost post = testPost(COMPANION_ID, author, concert, 1);
         User viewer = testUser(VIEWER_ID);
 
         when(companionPostRepository.findById(COMPANION_ID)).thenReturn(Optional.of(post));
@@ -113,7 +123,7 @@ class CompanionHeartServiceImplTest {
     void 본인_글에_하트를_누르면_SELF_HEART_NOT_ALLOWED_예외를_던진다() {
         User author = testUser(AUTHOR_ID);
         Concert concert = testConcert(100L, "콘서트1");
-        CompanionPost post = testPost(COMPANION_ID, author, concert, WatchDay.DAY1);
+        CompanionPost post = testPost(COMPANION_ID, author, concert, 1);
 
         when(companionPostRepository.findById(COMPANION_ID)).thenReturn(Optional.of(post));
 
@@ -129,7 +139,7 @@ class CompanionHeartServiceImplTest {
     void 이미_하트한_상태에서_다시_누르면_에러_없이_저장도_하지_않는다() {
         User author = testUser(AUTHOR_ID);
         Concert concert = testConcert(100L, "콘서트1");
-        CompanionPost post = testPost(COMPANION_ID, author, concert, WatchDay.DAY1);
+        CompanionPost post = testPost(COMPANION_ID, author, concert, 1);
 
         when(companionPostRepository.findById(COMPANION_ID)).thenReturn(Optional.of(post));
         when(companionHeartRepository.existsByUser_IdAndCompanionPost_Id(VIEWER_ID, COMPANION_ID)).thenReturn(true);
@@ -156,7 +166,7 @@ class CompanionHeartServiceImplTest {
         User viewer = testUser(VIEWER_ID);
         User author = testUser(AUTHOR_ID);
         Concert concert = testConcert(100L, "콘서트1");
-        CompanionPost post = testPost(COMPANION_ID, author, concert, WatchDay.DAY1);
+        CompanionPost post = testPost(COMPANION_ID, author, concert, 1);
         CompanionHeart heart = CompanionHeart.builder().user(viewer).companionPost(post).build();
 
         when(companionHeartRepository.findByUser_IdAndCompanionPost_Id(VIEWER_ID, COMPANION_ID))
@@ -186,10 +196,10 @@ class CompanionHeartServiceImplTest {
         Concert concertA = testConcert(100L, "콘서트A");
         Concert concertB = testConcert(200L, "콘서트B");
 
-        CompanionPost postA1 = testPost(11L, author, concertA, WatchDay.DAY1);
-        CompanionPost postA2 = testPost(12L, author, concertA, WatchDay.DAY2);
-        CompanionPost postA3 = testPost(13L, author, concertA, WatchDay.DAY1);
-        CompanionPost postB1 = testPost(21L, author, concertB, WatchDay.DAY1);
+        CompanionPost postA1 = testPost(11L, author, concertA, 1);
+        CompanionPost postA2 = testPost(12L, author, concertA, 2);
+        CompanionPost postA3 = testPost(13L, author, concertA, 1);
+        CompanionPost postB1 = testPost(21L, author, concertB, 1);
 
         List<CompanionHeart> hearts = List.of(
                 CompanionHeart.builder().user(viewer).companionPost(postA1).build(),
@@ -221,8 +231,9 @@ class CompanionHeartServiceImplTest {
         Concert concert = Concert.builder().title("콘서트").category(ConcertCategory.STAGE)
                 .venue("올림픽공원 (KSPO DOME)").build(); // KOPIS 원본 장소명
         ReflectionTestUtils.setField(concert, "id", 100L);
+        withSchedules(concert, FAR_FUTURE, 1);
         concert.changeVenue(Venue.builder().name("KSPO DOME").address("서울특별시 송파구").build());
-        CompanionPost post = testPost(11L, testUser(AUTHOR_ID), concert, WatchDay.DAY1);
+        CompanionPost post = testPost(11L, testUser(AUTHOR_ID), concert, 1);
         when(companionHeartRepository.findAllByUser_IdOrderByCreatedAtDesc(VIEWER_ID))
                 .thenReturn(List.of(CompanionHeart.builder().user(viewer).companionPost(post).build()));
 
@@ -237,7 +248,8 @@ class CompanionHeartServiceImplTest {
         Concert concert = Concert.builder().title("콘서트").category(ConcertCategory.STAGE)
                 .venue("올림픽공원 (KSPO DOME)").build();
         ReflectionTestUtils.setField(concert, "id", 100L);
-        CompanionPost post = testPost(11L, testUser(AUTHOR_ID), concert, WatchDay.DAY1);
+        withSchedules(concert, FAR_FUTURE, 1);
+        CompanionPost post = testPost(11L, testUser(AUTHOR_ID), concert, 1);
         when(companionHeartRepository.findAllByUser_IdOrderByCreatedAtDesc(VIEWER_ID))
                 .thenReturn(List.of(CompanionHeart.builder().user(viewer).companionPost(post).build()));
 
@@ -256,7 +268,7 @@ class CompanionHeartServiceImplTest {
         User author = testUser(AUTHOR_ID);
         List<CompanionHeart> hearts = new java.util.ArrayList<>();
         for (int i = 0; i < concerts.length; i++) {
-            CompanionPost post = testPost(1000L + i, author, concerts[i], WatchDay.DAY1);
+            CompanionPost post = testPost(1000L + i, author, concerts[i], 1);
             hearts.add(CompanionHeart.builder().user(viewer).companionPost(post).build());
         }
         when(companionHeartRepository.findAllByUser_IdOrderByCreatedAtDesc(VIEWER_ID)).thenReturn(hearts);
@@ -342,8 +354,8 @@ class CompanionHeartServiceImplTest {
     void 하트탭에서_제외된_프로필만_있는_공연은_totalCount에_세지_않는다() {
         User viewer = testUser(VIEWER_ID);
         User author = testUser(AUTHOR_ID);
-        CompanionPost visible = testPost(11L, author, testConcert(1L, "A"), WatchDay.DAY1);
-        CompanionPost hidden = testPost(12L, author, testConcert(2L, "B"), WatchDay.DAY1);
+        CompanionPost visible = testPost(11L, author, testConcert(1L, "A"), 1);
+        CompanionPost hidden = testPost(12L, author, testConcert(2L, "B"), 1);
         hidden.toggleVisible(false);
         when(companionHeartRepository.findAllByUser_IdOrderByCreatedAtDesc(VIEWER_ID)).thenReturn(List.of(
                 CompanionHeart.builder().user(viewer).companionPost(visible).build(),
@@ -367,8 +379,8 @@ class CompanionHeartServiceImplTest {
         User author = testUser(AUTHOR_ID);
         Concert concert = testConcert(100L, "콘서트A");
 
-        CompanionPost visiblePost = testPost(11L, author, concert, WatchDay.DAY1);
-        CompanionPost hiddenPost = testPost(12L, author, concert, WatchDay.DAY1);
+        CompanionPost visiblePost = testPost(11L, author, concert, 1);
+        CompanionPost hiddenPost = testPost(12L, author, concert, 1);
         hiddenPost.toggleVisible(false);
 
         List<CompanionHeart> hearts = List.of(
@@ -389,7 +401,7 @@ class CompanionHeartServiceImplTest {
         User author = testUser(AUTHOR_ID);
         ReflectionTestUtils.setField(author, "status", Status.WITHDRAWN);
         Concert concert = testConcert(100L, "콘서트A");
-        CompanionPost post = testPost(11L, author, concert, WatchDay.DAY1);
+        CompanionPost post = testPost(11L, author, concert, 1);
 
         when(companionHeartRepository.findAllByUser_IdOrderByCreatedAtDesc(VIEWER_ID))
                 .thenReturn(List.of(CompanionHeart.builder().user(viewer).companionPost(post).build()));
@@ -404,7 +416,7 @@ class CompanionHeartServiceImplTest {
         User viewer = testUser(VIEWER_ID);
         User author = testUser(AUTHOR_ID);
         Concert concert = testConcert(100L, "콘서트A");
-        CompanionPost post = testPost(11L, author, concert, WatchDay.DAY1);
+        CompanionPost post = testPost(11L, author, concert, 1);
 
         when(companionHeartRepository.findAllByUser_IdOrderByCreatedAtDesc(VIEWER_ID))
                 .thenReturn(List.of(CompanionHeart.builder().user(viewer).companionPost(post).build()));
@@ -423,8 +435,8 @@ class CompanionHeartServiceImplTest {
         Concert pastConcert = testConcert(100L, "콘서트A", LocalDate.now().minusDays(2));
         Concert upcomingConcert = testConcert(200L, "콘서트B", LocalDate.now().plusDays(1));
 
-        CompanionPost expiredPost = testPost(11L, author, pastConcert, WatchDay.DAY1);
-        CompanionPost activePost = testPost(21L, author, upcomingConcert, WatchDay.DAY1);
+        CompanionPost expiredPost = testPost(11L, author, pastConcert, 1);
+        CompanionPost activePost = testPost(21L, author, upcomingConcert, 1);
 
         when(companionHeartRepository.findAllByUser_IdOrderByCreatedAtDesc(VIEWER_ID))
                 .thenReturn(List.of(
@@ -446,8 +458,8 @@ class CompanionHeartServiceImplTest {
         User author = testUser(AUTHOR_ID);
         Concert concert = testConcert(100L, "콘서트A");
 
-        CompanionPost postDay1 = testPost(11L, author, concert, WatchDay.DAY1);
-        CompanionPost postDay2 = testPost(12L, author, concert, WatchDay.DAY2);
+        CompanionPost postDay1 = testPost(11L, author, concert, 1);
+        CompanionPost postDay2 = testPost(12L, author, concert, 2);
 
         when(concertRepository.findById(100L)).thenReturn(Optional.of(concert));
         when(companionHeartRepository.findAllByUser_IdAndCompanionPost_Concert_IdOrderByCreatedAtDesc(VIEWER_ID, 100L))
@@ -459,8 +471,29 @@ class CompanionHeartServiceImplTest {
         HeartedConcertDetailDto result = companionHeartService.getMyHeartedCompanionsByConcert(VIEWER_ID, 100L);
 
         assertThat(result.getConcertId()).isEqualTo(100L);
-        assertThat(result.getDays()).containsOnlyKeys(WatchDay.DAY1, WatchDay.DAY2);
-        assertThat(result.getDays().get(WatchDay.DAY1)).hasSize(1);
+        assertThat(result.getDays()).containsOnlyKeys("DAY1", "DAY2");
+        assertThat(result.getDays().get("DAY1")).hasSize(1);
+        assertThat(result.getDays().get("DAY1").get(0).getScheduleId()).isEqualTo(ConcertFixtures.scheduleId(100L, 1));
+        assertThat(result.getDays().get("DAY2").get(0).getWatchDate()).isEqualTo(FAR_FUTURE.plusDays(1));
+    }
+
+    @Test
+    void 관람일별_묶음은_DAY_번호순이고_DAY10도_DAY2_뒤에_온다() {
+        User viewer = testUser(VIEWER_ID);
+        User author = testUser(AUTHOR_ID);
+        Concert concert = Concert.builder().title("10일 페스티벌").category(ConcertCategory.FESTIVAL).build();
+        ReflectionTestUtils.setField(concert, "id", 100L);
+        withSchedules(concert, FAR_FUTURE, 10);
+        CompanionPost day10 = testPost(11L, author, concert, 10);
+        CompanionPost day2 = testPost(12L, author, concert, 2);
+        when(concertRepository.findById(100L)).thenReturn(Optional.of(concert));
+        when(companionHeartRepository.findAllByUser_IdAndCompanionPost_Concert_IdOrderByCreatedAtDesc(VIEWER_ID, 100L))
+                .thenReturn(List.of(CompanionHeart.builder().user(viewer).companionPost(day10).build(),
+                        CompanionHeart.builder().user(viewer).companionPost(day2).build()));
+
+        HeartedConcertDetailDto result = companionHeartService.getMyHeartedCompanionsByConcert(VIEWER_ID, 100L);
+
+        assertThat(result.getDays().keySet()).containsExactly("DAY2", "DAY10");
     }
 
     // 관심 프로필 전체보기 v2: day 구분 안에서 최근 하트한 순으로 보여준다(조회가 최근 하트순, 묶을 때 그 순서를 유지)
@@ -469,8 +502,8 @@ class CompanionHeartServiceImplTest {
         User viewer = testUser(VIEWER_ID);
         User author = testUser(AUTHOR_ID);
         Concert concert = testConcert(100L, "콘서트A");
-        CompanionPost recent = testPost(11L, author, concert, WatchDay.DAY1);
-        CompanionPost older = testPost(12L, author, concert, WatchDay.DAY1);
+        CompanionPost recent = testPost(11L, author, concert, 1);
+        CompanionPost older = testPost(12L, author, concert, 1);
 
         when(concertRepository.findById(100L)).thenReturn(Optional.of(concert));
         when(companionHeartRepository.findAllByUser_IdAndCompanionPost_Concert_IdOrderByCreatedAtDesc(VIEWER_ID, 100L))
@@ -481,7 +514,7 @@ class CompanionHeartServiceImplTest {
 
         HeartedConcertDetailDto result = companionHeartService.getMyHeartedCompanionsByConcert(VIEWER_ID, 100L);
 
-        assertThat(result.getDays().get(WatchDay.DAY1)).extracting(CompanionResponseDto::getCompanionId)
+        assertThat(result.getDays().get("DAY1")).extracting(CompanionResponseDto::getCompanionId)
                 .containsExactly(11L, 12L);
     }
 
@@ -498,8 +531,8 @@ class CompanionHeartServiceImplTest {
         User author = testUser(AUTHOR_ID);
         User noTagAuthor = testUser(3L);
         Concert concert = testConcert(100L, "콘서트A");
-        CompanionPost tagged = testPost(11L, author, concert, WatchDay.DAY1);
-        CompanionPost untagged = testPost(12L, noTagAuthor, concert, WatchDay.DAY1);
+        CompanionPost tagged = testPost(11L, author, concert, 1);
+        CompanionPost untagged = testPost(12L, noTagAuthor, concert, 1);
         List<CompanionHeart> hearts = List.of(
                 CompanionHeart.builder().user(viewer).companionPost(tagged).build(),
                 CompanionHeart.builder().user(viewer).companionPost(untagged).build());
@@ -513,7 +546,7 @@ class CompanionHeartServiceImplTest {
 
         List<CompanionResponseDto> preview = companionHeartService.getMyHeartedConcerts(VIEWER_ID, null).concerts().get(0).getCompanions();
         List<CompanionResponseDto> day1 = companionHeartService.getMyHeartedCompanionsByConcert(VIEWER_ID, 100L)
-                .getDays().get(WatchDay.DAY1);
+                .getDays().get("DAY1");
 
         for (List<CompanionResponseDto> profiles : List.of(preview, day1)) {
             assertThat(profiles.get(0).getHashtags()).extracting(CompanionResponseDto.HashtagSummary::getTag)

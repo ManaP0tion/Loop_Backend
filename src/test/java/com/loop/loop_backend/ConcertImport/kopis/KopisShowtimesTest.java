@@ -1,5 +1,6 @@
 package com.loop.loop_backend.ConcertImport.kopis;
 
+import com.loop.loop_backend.Concert.domain.ConcertSchedule;
 import org.junit.jupiter.api.Test;
 
 import java.time.LocalDate;
@@ -8,12 +9,14 @@ import java.util.Arrays;
 import java.util.List;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.groups.Tuple.tuple;
 
 // KOPIS 공연 시간 안내(dtguidance) → DAY별 공연 시각 기본값 규칙.
 // 문구는 모두 실제 KOPIS 대중음악 공연(2026-10 조회)의 값과 기간 그대로다.
 // - 공연 기간의 날짜마다 그 요일의 시각을 넣는다. 요일 범위("토요일 ~ 일요일")도 같다.
 // - 요일로 못 채운 날짜는 HOL(공휴일) 시각을 쓴다.
 // - 하루 여러 회차, 해당 요일 없음, 읽을 수 없는 문구는 그 DAY를 비운다(null). 기간을 모르면 DAY 자체가 없다.
+// - 공연 일정은 기간의 모든 날짜로 만든다. 시각이 없는 날이 공연이 없는 날인지 알 수 없어 날짜를 빼지 않는다(관리자가 지운다).
 class KopisShowtimesTest {
 
     private static LocalTime t(int hour, int minute) {
@@ -114,5 +117,31 @@ class KopisShowtimesTest {
                 t(19, 30),                       // 4/18 토
                 null, null, null, null, null,    // 4/19 일 ~ 4/23 목
                 t(19, 30)));                     // 4/24 금
+    }
+
+    // ---------- 공연 일정 만들기 ----------
+
+    @Test
+    void 일정은_기간의_모든_날짜로_만들고_시간_안내가_없는_날도_빼지_않고_시각만_비운다() {
+        // 2026-11-27(금) ~ 11-29(일), 토요일만 시간 안내가 있다
+        List<ConcertSchedule.Slot> slots = KopisShowtimes.schedules("토요일(19:00)",
+                LocalDate.of(2026, 11, 27), LocalDate.of(2026, 11, 29));
+
+        assertThat(slots).extracting(ConcertSchedule.Slot::date, ConcertSchedule.Slot::startTime).containsExactly(
+                tuple(LocalDate.of(2026, 11, 27), null),
+                tuple(LocalDate.of(2026, 11, 28), LocalTime.of(19, 0)),
+                tuple(LocalDate.of(2026, 11, 29), null));
+    }
+
+    @Test
+    void 시간_안내를_못_읽어도_날짜는_모두_만든다() {
+        assertThat(KopisShowtimes.schedules(null, LocalDate.of(2026, 11, 27), LocalDate.of(2026, 11, 28)))
+                .extracting(ConcertSchedule.Slot::startTime).containsExactly(null, null);
+    }
+
+    @Test
+    void 기간을_모르거나_거꾸로면_일정이_없다() {
+        assertThat(KopisShowtimes.schedules("토요일(19:00)", null, LocalDate.of(2026, 11, 28))).isEmpty();
+        assertThat(KopisShowtimes.schedules("토요일(19:00)", LocalDate.of(2026, 11, 29), LocalDate.of(2026, 11, 28))).isEmpty();
     }
 }

@@ -5,11 +5,11 @@ import com.loop.loop_backend.Block.repository.BlockRepository;
 import com.loop.loop_backend.CompanionHeart.repository.CompanionHeartRepository;
 import com.loop.loop_backend.CompanionPost.domain.CompanionActivity;
 import com.loop.loop_backend.CompanionPost.domain.CompanionPost;
-import com.loop.loop_backend.CompanionPost.domain.WatchDay;
 import com.loop.loop_backend.CompanionPost.domain.WatchStyle;
 import com.loop.loop_backend.CompanionPost.dto.CompanionDetailResponseDto;
 import com.loop.loop_backend.CompanionPost.dto.CompanionRequestDto;
 import com.loop.loop_backend.CompanionPost.dto.CompanionResponseDto;
+import com.loop.loop_backend.CompanionPost.dto.CompanionUpdateRequestDto;
 import com.loop.loop_backend.CompanionPost.repository.CompanionPostRepository;
 import com.loop.loop_backend.Artist.domain.Artist;
 import com.loop.loop_backend.Concert.domain.Concert;
@@ -27,6 +27,7 @@ import com.loop.loop_backend.User.repository.UserRepository;
 import com.loop.loop_backend.common.dto.PageResponseDto;
 import com.loop.loop_backend.common.exception.BusinessException;
 import com.loop.loop_backend.common.exception.ErrorCode;
+import com.loop.loop_backend.support.ConcertFixtures;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -99,48 +100,56 @@ class CompanionServiceImplTest {
                 .thenAnswer(invocation -> invocation.getArgument(0));
     }
 
-    // 동행 모집 중인 공개 공연 (등록 가능)
+    // 만료되지 않는 관람일(먼 미래). 관람일 만료를 보는 테스트는 날짜를 직접 준다
+    private static final LocalDate FAR_FUTURE = LocalDate.now().plusYears(1);
+    // stubConcert(10L)의 DAY1 일정 id
+    private static final long DAY1_OF_10 = ConcertFixtures.scheduleId(10L, 1);
+
+    // 동행 모집 중인 공개 공연 (등록 가능). 일정 하나(DAY1)
     private Concert stubConcert(long id) {
-        Concert c = Concert.builder().title("테스트 콘서트").published(true).companionStatus(CompanionStatus.OPEN).build();
-        ReflectionTestUtils.setField(c, "id", id);
-        return c;
+        return stubConcert(id, FAR_FUTURE);
     }
 
     private CompanionRequestDto requestDto(long concertId) throws Exception {
         String json = """
                 {
                     "concertId": %d,
-                    "watchDay": "DAY1",
+                    "scheduleId": %d,
                     "activities": ["MEAL"],
                     "watchStyle": "NORMAL",
                     "messageToCompanion": "같이 즐겁게 봐요!"
                 }
-                """.formatted(concertId);
+                """.formatted(concertId, ConcertFixtures.scheduleId(concertId, 1));
         return objectMapper.readValue(json, CompanionRequestDto.class);
     }
 
     private CompanionPost buildPost(User owner, long concertId) {
+        Concert c = stubConcert(concertId);
         return CompanionPost.builder()
                 .user(owner)
-                .concert(stubConcert(concertId))
-                .watchDay(WatchDay.DAY1)
+                .concert(c)
+                .schedule(ConcertFixtures.day(c, 1))
                 .activities(Set.of(CompanionActivity.MEAL))
                 .watchStyle(WatchStyle.NORMAL)
                 .build();
     }
 
-    private Concert stubConcert(long id, LocalDate startDate) {
-        Concert c = Concert.builder().title("테스트 콘서트").startDate(startDate)
+    /** 관람일(DAY1)이 watchDate인 공연 */
+    private Concert stubConcert(long id, LocalDate watchDate) {
+        Concert c = Concert.builder().title("테스트 콘서트")
                 .published(true).companionStatus(CompanionStatus.OPEN).build();
         ReflectionTestUtils.setField(c, "id", id);
-        return c;
+        ConcertFixtures.scheduled(c, watchDate);
+        return ConcertFixtures.withScheduleIds(c);
     }
 
-    private CompanionPost buildPost(User owner, long concertId, LocalDate concertStartDate, WatchDay watchDay) {
+    /** 관람일이 watchDate인 글 */
+    private CompanionPost buildPost(User owner, long concertId, LocalDate watchDate) {
+        Concert c = stubConcert(concertId, watchDate);
         return CompanionPost.builder()
                 .user(owner)
-                .concert(stubConcert(concertId, concertStartDate))
-                .watchDay(watchDay)
+                .concert(c)
+                .schedule(ConcertFixtures.day(c, 1))
                 .activities(Set.of(CompanionActivity.MEAL))
                 .watchStyle(WatchStyle.NORMAL)
                 .build();
@@ -156,7 +165,7 @@ class CompanionServiceImplTest {
         CompanionPost saved = captor.getValue();
         assertThat(saved.getUser()).isEqualTo(user);
         assertThat(saved.getConcert().getId()).isEqualTo(10L);
-        assertThat(saved.getWatchDay().name()).isEqualTo("DAY1");
+        assertThat(saved.getWatchDay()).isEqualTo("DAY1");
         assertThat(saved.getWatchStyle().name()).isEqualTo("NORMAL");
     }
 
@@ -197,7 +206,7 @@ class CompanionServiceImplTest {
 
     @Test
     void 같은_콘서트_같은_날짜에_이미_프로필이_있으면_COMPANION_POST_ALREADY_EXISTS_예외를_던진다() throws Exception {
-        when(companionPostRepository.existsByUserAndConcert_IdAndWatchDay(any(), any(), any()))
+        when(companionPostRepository.existsByUserAndSchedule_Id(any(), any()))
                 .thenReturn(true);
 
         assertThatThrownBy(() -> companionService.createCompanion(1L, requestDto(10L)))
@@ -207,9 +216,55 @@ class CompanionServiceImplTest {
     }
 
     @Test
-    void 저장_시점에_유니크_제약_위반이_나도_COMPANION_POST_ALREADY_EXISTS_예외로_변환된다() throws Exception {
+    void 저장_시점에_관람일_일정이_지워져_FK_위반이_나면_이_공연의_일정이_아니라는_400이다() throws Exception {
+        // 사전 검사 뒤 관리자가 그 날짜를 지움 - MySQL FK 위반 메시지 형식. 중복 작성(409)과 구분한다
         when(companionPostRepository.saveAndFlush(any(CompanionPost.class)))
-                .thenThrow(new DataIntegrityViolationException("duplicate"));
+                .thenThrow(new DataIntegrityViolationException("Cannot add or update a child row: a foreign key constraint fails "
+                        + "(`loop`.`companion_posts`, CONSTRAINT `" + CompanionPost.FK_SCHEDULE + "` FOREIGN KEY (`schedule_id`) "
+                        + "REFERENCES `concert_schedules` (`id`))"));
+
+        assertThatThrownBy(() -> companionService.createCompanion(1L, requestDto(10L)))
+                .isInstanceOf(BusinessException.class)
+                .extracting(e -> ((BusinessException) e).getErrorCode())
+                .isEqualTo(ErrorCode.INVALID_CONCERT_SCHEDULE);
+    }
+
+    @Test
+    void 저장_시점의_다른_제약_위반은_바꾸지_않고_그대로_던진다() throws Exception {
+        DataIntegrityViolationException other = new DataIntegrityViolationException("Column 'user_id' cannot be null");
+        when(companionPostRepository.saveAndFlush(any(CompanionPost.class))).thenThrow(other);
+
+        assertThatThrownBy(() -> companionService.createCompanion(1L, requestDto(10L))).isSameAs(other);
+    }
+
+    @Test
+    void 다른_공연의_일정이나_날짜_미정_공연으로는_작성할_수_없다() throws Exception {
+        // 10번 공연에 20번 공연의 일정 id로 작성
+        CompanionRequestDto otherConcertSchedule = objectMapper.readValue("""
+                {"concertId": 10, "scheduleId": %d, "activities": ["MEAL"], "watchStyle": "NORMAL"}
+                """.formatted(ConcertFixtures.scheduleId(20L, 1)), CompanionRequestDto.class);
+        assertThatThrownBy(() -> companionService.createCompanion(1L, otherConcertSchedule))
+                .isInstanceOf(BusinessException.class)
+                .extracting(e -> ((BusinessException) e).getErrorCode())
+                .isEqualTo(ErrorCode.INVALID_CONCERT_SCHEDULE);
+
+        // 일정이 하나도 없는 공연(날짜 미정)
+        Concert undated = Concert.builder().title("날짜 미정").published(true).companionStatus(CompanionStatus.OPEN).build();
+        ReflectionTestUtils.setField(undated, "id", 30L);
+        when(concertRepository.findById(30L)).thenReturn(Optional.of(undated));
+        assertThatThrownBy(() -> companionService.createCompanion(1L, requestDto(30L)))
+                .isInstanceOf(BusinessException.class)
+                .extracting(e -> ((BusinessException) e).getErrorCode())
+                .isEqualTo(ErrorCode.INVALID_CONCERT_SCHEDULE);
+        verify(companionPostRepository, never()).saveAndFlush(any());
+    }
+
+    @Test
+    void 저장_시점에_유니크_제약_위반이_나도_COMPANION_POST_ALREADY_EXISTS_예외로_변환된다() throws Exception {
+        // 사전 검사 뒤 같은 사람이 같은 관람일에 동시에 작성 - MySQL 유니크 위반 메시지 형식
+        when(companionPostRepository.saveAndFlush(any(CompanionPost.class)))
+                .thenThrow(new DataIntegrityViolationException(
+                        "Duplicate entry '1-1001' for key 'companion_posts." + CompanionPost.UQ_USER_SCHEDULE + "'"));
 
         assertThatThrownBy(() -> companionService.createCompanion(1L, requestDto(10L)))
                 .isInstanceOf(BusinessException.class)
@@ -254,7 +309,7 @@ class CompanionServiceImplTest {
         verify(eventPublisher).publishEvent(captor.capture());
         CompanionCreatedEvent event = captor.getValue();
         assertThat(event.concertTitle()).isEqualTo("테스트 콘서트");
-        assertThat(event.watchDay()).isEqualTo(WatchDay.DAY1);
+        assertThat(event.watchDay()).isEqualTo("DAY1");
         assertThat(event.watchDate()).isEqualTo(LocalDate.of(2026, 11, 3));
         assertThat(event.authorNickname()).isEqualTo("새벽베텔기우스");
         assertThat(event.messageToCompanion()).isEqualTo("같이 즐겁게 봐요!");
@@ -262,7 +317,7 @@ class CompanionServiceImplTest {
 
     @Test
     void 이미_프로필이_있어_생성이_실패하면_알림_이벤트를_발행하지_않는다() {
-        when(companionPostRepository.existsByUserAndConcert_IdAndWatchDay(any(), any(), any()))
+        when(companionPostRepository.existsByUserAndSchedule_Id(any(), any()))
                 .thenReturn(true);
 
         assertThatThrownBy(() -> companionService.createCompanion(1L, requestDto(10L)))
@@ -274,7 +329,8 @@ class CompanionServiceImplTest {
     @Test
     void 저장_시점_중복으로_생성이_실패해도_알림_이벤트를_발행하지_않는다() {
         when(companionPostRepository.saveAndFlush(any(CompanionPost.class)))
-                .thenThrow(new DataIntegrityViolationException("duplicate"));
+                .thenThrow(new DataIntegrityViolationException(
+                        "Duplicate entry '1-1001' for key 'companion_posts." + CompanionPost.UQ_USER_SCHEDULE + "'"));
 
         assertThatThrownBy(() -> companionService.createCompanion(1L, requestDto(10L)))
                 .isInstanceOf(BusinessException.class);
@@ -298,8 +354,8 @@ class CompanionServiceImplTest {
                                              LocalDateTime createdAt) {
         CompanionPost post = CompanionPost.builder()
                 .user(owner)
-                .concert(stubConcert(10L))
-                .watchDay(WatchDay.DAY1)
+                .concert(concert)
+                .schedule(ConcertFixtures.day(concert, 1))
                 .activities(activities)
                 .watchStyle(watchStyle)
                 .build();
@@ -316,11 +372,11 @@ class CompanionServiceImplTest {
 
         when(companionPostRepository.findAll(any(Specification.class)))
                 .thenReturn(List.of(older, newer));
-        when(companionPostRepository.findByUser_IdAndConcert_IdAndWatchDay(1L, 10L, WatchDay.DAY1))
+        when(companionPostRepository.findByUser_IdAndSchedule_Id(1L, DAY1_OF_10))
                 .thenReturn(Optional.empty());
 
         PageResponseDto<CompanionResponseDto> result = companionService.getWatchingCompanions(
-                1L, 10L, WatchDay.DAY1, null, null, PageRequest.of(0, 20));
+                1L, 10L, DAY1_OF_10, null, null, PageRequest.of(0, 20));
 
         assertThat(result.getContent()).extracting(CompanionResponseDto::getUserId)
                 .containsExactly(3L, 2L);
@@ -339,11 +395,11 @@ class CompanionServiceImplTest {
 
         when(companionPostRepository.findAll(any(Specification.class)))
                 .thenReturn(List.of(lowMatch, highMatch));
-        when(companionPostRepository.findByUser_IdAndConcert_IdAndWatchDay(1L, 10L, WatchDay.DAY1))
+        when(companionPostRepository.findByUser_IdAndSchedule_Id(1L, DAY1_OF_10))
                 .thenReturn(Optional.of(myPost));
 
         PageResponseDto<CompanionResponseDto> result = companionService.getWatchingCompanions(
-                1L, 10L, WatchDay.DAY1, null, null, PageRequest.of(0, 20));
+                1L, 10L, DAY1_OF_10, null, null, PageRequest.of(0, 20));
 
         assertThat(result.getContent()).extracting(CompanionResponseDto::getUserId)
                 .containsExactly(3L, 2L);
@@ -363,11 +419,11 @@ class CompanionServiceImplTest {
 
         when(companionPostRepository.findAll(any(Specification.class)))
                 .thenReturn(List.of(older, newer));
-        when(companionPostRepository.findByUser_IdAndConcert_IdAndWatchDay(1L, 10L, WatchDay.DAY1))
+        when(companionPostRepository.findByUser_IdAndSchedule_Id(1L, DAY1_OF_10))
                 .thenReturn(Optional.empty());
 
         PageResponseDto<CompanionResponseDto> result = companionService.getNotWatchingCompanions(
-                1L, 10L, WatchDay.DAY1, null, null, PageRequest.of(0, 20));
+                1L, 10L, DAY1_OF_10, null, null, PageRequest.of(0, 20));
 
         assertThat(result.getContent()).extracting(CompanionResponseDto::getUserId)
                 .containsExactly(3L, 2L);
@@ -386,11 +442,11 @@ class CompanionServiceImplTest {
 
         when(companionPostRepository.findAll(any(Specification.class)))
                 .thenReturn(List.of(sameStyleLessCommon, highMatch));
-        when(companionPostRepository.findByUser_IdAndConcert_IdAndWatchDay(1L, 10L, WatchDay.DAY1))
+        when(companionPostRepository.findByUser_IdAndSchedule_Id(1L, DAY1_OF_10))
                 .thenReturn(Optional.of(myPost));
 
         PageResponseDto<CompanionResponseDto> result = companionService.getNotWatchingCompanions(
-                1L, 10L, WatchDay.DAY1, null, null, PageRequest.of(0, 20));
+                1L, 10L, DAY1_OF_10, null, null, PageRequest.of(0, 20));
 
         assertThat(result.getContent()).extracting(CompanionResponseDto::getUserId)
                 .containsExactly(3L, 2L);
@@ -418,7 +474,7 @@ class CompanionServiceImplTest {
                 .thenReturn(List.of(hashtag(1L, tagged, "낯가림"), hashtag(2L, tagged, "계획형")));
 
         List<CompanionResponseDto> content = companionService.getAllCompanions(
-                1L, 10L, WatchDay.DAY1, null, null, PageRequest.of(0, 20)).getContent();
+                1L, 10L, DAY1_OF_10, null, null, PageRequest.of(0, 20)).getContent();
 
         assertThat(content.get(0).getHashtags()).extracting(CompanionResponseDto.HashtagSummary::getTag)
                 .containsExactly("낯가림", "계획형");
@@ -433,7 +489,7 @@ class CompanionServiceImplTest {
                 post(buildUser(3L, "k3"), fes, Set.of(CompanionActivity.MEAL), null, NOW),
                 post(buildUser(4L, "k4"), fes, Set.of(CompanionActivity.MEAL), null, NOW));
 
-        companionService.getAllCompanions(1L, 10L, WatchDay.DAY1, null, null, PageRequest.of(0, 20));
+        companionService.getAllCompanions(1L, 10L, DAY1_OF_10, null, null, PageRequest.of(0, 20));
 
         verify(userHashtagRepository, times(1)).findAllByUser_IdInOrderByIdAsc(Set.of(2L, 3L, 4L));
     }
@@ -445,7 +501,7 @@ class CompanionServiceImplTest {
                 post(buildUser(2L, "k2"), fes, Set.of(CompanionActivity.MEAL), null, NOW),
                 post(buildUser(3L, "k3"), fes, Set.of(CompanionActivity.MEAL), null, NOW.minusDays(1)));
 
-        companionService.getAllCompanions(1L, 10L, WatchDay.DAY1, null, null, PageRequest.of(0, 1));
+        companionService.getAllCompanions(1L, 10L, DAY1_OF_10, null, null, PageRequest.of(0, 1));
 
         verify(userHashtagRepository).findAllByUser_IdInOrderByIdAsc(Set.of(2L));
     }
@@ -454,12 +510,12 @@ class CompanionServiceImplTest {
     void 내_동행_프로필에도_내_성격이_붙는다() {
         ReflectionTestUtils.setField(user, "id", 1L);
         CompanionPost mine = post(user, festival(), Set.of(CompanionActivity.MEAL), null, NOW.plusDays(30));
-        when(companionPostRepository.findByUser_IdAndConcert_IdAndWatchDay(1L, 10L, WatchDay.DAY1))
+        when(companionPostRepository.findByUser_IdAndSchedule_Id(1L, DAY1_OF_10))
                 .thenReturn(Optional.of(mine));
         when(userHashtagRepository.findAllByUser_IdInOrderByIdAsc(any()))
                 .thenReturn(List.of(hashtag(1L, user, "낯가림")));
 
-        CompanionResponseDto result = companionService.getMyCompanion(1L, 10L, WatchDay.DAY1);
+        CompanionResponseDto result = companionService.getMyCompanion(1L, 10L, DAY1_OF_10);
 
         assertThat(result.getHashtags()).extracting(CompanionResponseDto.HashtagSummary::getTag)
                 .containsExactly("낯가림");
@@ -491,7 +547,7 @@ class CompanionServiceImplTest {
                 .thenReturn(List.of(older, newer));
 
         PageResponseDto<CompanionResponseDto> result = companionService.getAllCompanions(
-                1L, 10L, WatchDay.DAY1, null, null, PageRequest.of(0, 20));
+                1L, 10L, DAY1_OF_10, null, null, PageRequest.of(0, 20));
 
         assertThat(result.getContent()).extracting(CompanionResponseDto::getUserId)
                 .containsExactly(3L, 2L);
@@ -508,20 +564,20 @@ class CompanionServiceImplTest {
         Concert c = Concert.builder().title("페스티벌").category(ConcertCategory.FESTIVAL)
                 .published(true).companionStatus(CompanionStatus.OPEN).build();
         ReflectionTestUtils.setField(c, "id", 10L);
-        return c;
+        return ConcertFixtures.withScheduleIds(ConcertFixtures.scheduled(c, FAR_FUTURE));
     }
 
     private Concert stage() {
         Concert c = Concert.builder().title("단독 공연").category(ConcertCategory.STAGE)
                 .published(true).companionStatus(CompanionStatus.OPEN).build();
         ReflectionTestUtils.setField(c, "id", 10L);
-        return c;
+        return ConcertFixtures.withScheduleIds(ConcertFixtures.scheduled(c, FAR_FUTURE));
     }
 
     private CompanionPost post(User owner, Concert concert, Set<CompanionActivity> activities, WatchStyle style,
                                LocalDateTime createdAt) {
         CompanionPost post = CompanionPost.builder()
-                .user(owner).concert(concert).watchDay(WatchDay.DAY1)
+                .user(owner).concert(concert).schedule(ConcertFixtures.day(concert, 1))
                 .activities(activities).watchStyle(style).build();
         ReflectionTestUtils.setField(post, "createdAt", createdAt);
         return post;
@@ -529,7 +585,7 @@ class CompanionServiceImplTest {
 
     private void givenPool(CompanionPost myPost, CompanionPost... others) {
         when(companionPostRepository.findAll(any(Specification.class))).thenReturn(List.of(others));
-        when(companionPostRepository.findByUser_IdAndConcert_IdAndWatchDay(1L, 10L, WatchDay.DAY1))
+        when(companionPostRepository.findByUser_IdAndSchedule_Id(1L, DAY1_OF_10))
                 .thenReturn(Optional.ofNullable(myPost));
     }
 
@@ -538,7 +594,7 @@ class CompanionServiceImplTest {
     }
 
     private List<Long> allOrder() {
-        return companionService.getAllCompanions(1L, 10L, WatchDay.DAY1, null, null, PageRequest.of(0, 20))
+        return companionService.getAllCompanions(1L, 10L, DAY1_OF_10, null, null, PageRequest.of(0, 20))
                 .getContent().stream().map(CompanionResponseDto::getUserId).toList();
     }
 
@@ -641,9 +697,9 @@ class CompanionServiceImplTest {
                 post(buildUser(3L, "k3"), fes, Set.of(CompanionActivity.MEAL), WatchStyle.QUIET, NOW.minusDays(1)));
         givenFavoriteArtists(new UserArtistId(1L, 100L), new UserArtistId(2L, 100L));
 
-        List<Long> watching = companionService.getWatchingCompanions(1L, 10L, WatchDay.DAY1, null, null,
+        List<Long> watching = companionService.getWatchingCompanions(1L, 10L, DAY1_OF_10, null, null,
                 PageRequest.of(0, 20)).getContent().stream().map(CompanionResponseDto::getUserId).toList();
-        List<Long> notWatching = companionService.getNotWatchingCompanions(1L, 10L, WatchDay.DAY1, null, null,
+        List<Long> notWatching = companionService.getNotWatchingCompanions(1L, 10L, DAY1_OF_10, null, null,
                 PageRequest.of(0, 20)).getContent().stream().map(CompanionResponseDto::getUserId).toList();
 
         // 아티스트 공통(2번)이 스타일(3번)보다 먼저
@@ -655,7 +711,7 @@ class CompanionServiceImplTest {
     @Test
     void 존재하지_않는_조회자로_전체_조회하면_USER_NOT_FOUND_예외를_던진다() {
         assertThatThrownBy(() -> companionService.getAllCompanions(
-                999L, 10L, WatchDay.DAY1, null, null, PageRequest.of(0, 20)))
+                999L, 10L, DAY1_OF_10, null, null, PageRequest.of(0, 20)))
                 .isInstanceOf(BusinessException.class)
                 .extracting(e -> ((BusinessException) e).getErrorCode())
                 .isEqualTo(ErrorCode.USER_NOT_FOUND);
@@ -807,7 +863,7 @@ class CompanionServiceImplTest {
     @Test
     void 관람일이_지난_프로필을_상세조회하면_삭제된_것과_동일하게_COMPANION_POST_NOT_FOUND_예외를_던진다() {
         ReflectionTestUtils.setField(user, "id", 1L);
-        CompanionPost post = buildPost(user, 10L, LocalDate.now().minusDays(2), WatchDay.DAY1);
+        CompanionPost post = buildPost(user, 10L, LocalDate.now().minusDays(2));
         when(companionPostRepository.findById(1L)).thenReturn(Optional.of(post));
 
         assertThatThrownBy(() -> companionService.getCompanion(2L, 1L))
@@ -817,6 +873,13 @@ class CompanionServiceImplTest {
     }
 
     // ── updateCompanion ───────────────────────────────────────────────────────
+    // 수정 요청에는 공연·관람일이 없다(CompanionUpdateRequestDto) - 작성 후 관람일은 바꾸지 않는다
+
+    private CompanionUpdateRequestDto updateDto() throws Exception {
+        return objectMapper.readValue("""
+                {"activities": ["MEAL"], "watchStyle": "NORMAL", "messageToCompanion": "같이 즐겁게 봐요!"}
+                """, CompanionUpdateRequestDto.class);
+    }
 
     @Test
     void 소유자는_프로필을_수정할_수_있다() throws Exception {
@@ -824,7 +887,7 @@ class CompanionServiceImplTest {
         CompanionPost post = buildPost(user, 10L);
         when(companionPostRepository.findById(1L)).thenReturn(Optional.of(post));
 
-        CompanionResponseDto dto = companionService.updateCompanion(1L, 1L, requestDto(10L));
+        CompanionResponseDto dto = companionService.updateCompanion(1L, 1L, updateDto());
 
         assertThat(post.getMessageToCompanion()).isEqualTo("같이 즐겁게 봐요!");
         assertThat(dto.getConcertId()).isEqualTo(10L);
@@ -836,10 +899,11 @@ class CompanionServiceImplTest {
         CompanionPost post = buildPost(user, 10L);
         when(companionPostRepository.findById(1L)).thenReturn(Optional.of(post));
 
-        companionService.updateCompanion(1L, 1L, requestDto(999L));
+        companionService.updateCompanion(1L, 1L, updateDto());
 
         assertThat(post.getConcert().getId()).isEqualTo(10L);
-        assertThat(post.getWatchDay()).isEqualTo(WatchDay.DAY1);
+        assertThat(post.getSchedule().getId()).isEqualTo(DAY1_OF_10);
+        assertThat(post.getWatchDay()).isEqualTo("DAY1");
     }
 
     @Test
@@ -848,7 +912,7 @@ class CompanionServiceImplTest {
         CompanionPost post = buildPost(user, 10L);
         when(companionPostRepository.findById(1L)).thenReturn(Optional.of(post));
 
-        assertThatThrownBy(() -> companionService.updateCompanion(2L, 1L, requestDto(10L)))
+        assertThatThrownBy(() -> companionService.updateCompanion(2L, 1L, updateDto()))
                 .isInstanceOf(BusinessException.class)
                 .extracting(e -> ((BusinessException) e).getErrorCode())
                 .isEqualTo(ErrorCode.FORBIDDEN);
@@ -858,7 +922,7 @@ class CompanionServiceImplTest {
     void 존재하지_않는_프로필을_수정하면_COMPANION_POST_NOT_FOUND_예외를_던진다() throws Exception {
         when(companionPostRepository.findById(999L)).thenReturn(Optional.empty());
 
-        assertThatThrownBy(() -> companionService.updateCompanion(1L, 999L, requestDto(10L)))
+        assertThatThrownBy(() -> companionService.updateCompanion(1L, 999L, updateDto()))
                 .isInstanceOf(BusinessException.class)
                 .extracting(e -> ((BusinessException) e).getErrorCode())
                 .isEqualTo(ErrorCode.COMPANION_POST_NOT_FOUND);
@@ -932,8 +996,8 @@ class CompanionServiceImplTest {
 
     @Test
     void 관람일이_지난_프로필은_내_동행_프로필_목록에서_제외된다() {
-        CompanionPost active = buildPost(user, 10L, LocalDate.now().plusDays(1), WatchDay.DAY1);
-        CompanionPost expired = buildPost(user, 20L, LocalDate.now().minusDays(2), WatchDay.DAY1);
+        CompanionPost active = buildPost(user, 10L, LocalDate.now().plusDays(1));
+        CompanionPost expired = buildPost(user, 20L, LocalDate.now().minusDays(2));
         when(companionPostRepository.findAllByUser(user)).thenReturn(List.of(active, expired));
 
         List<CompanionResponseDto> result = companionService.getMyCompanions(1L);
@@ -943,7 +1007,7 @@ class CompanionServiceImplTest {
 
     @Test
     void 등록한_프로필이_전부_관람일이_지났으면_빈_배열을_반환한다() {
-        CompanionPost expired = buildPost(user, 10L, LocalDate.now().minusDays(2), WatchDay.DAY1);
+        CompanionPost expired = buildPost(user, 10L, LocalDate.now().minusDays(2));
         when(companionPostRepository.findAllByUser(user)).thenReturn(List.of(expired));
 
         List<CompanionResponseDto> result = companionService.getMyCompanions(1L);
@@ -955,32 +1019,32 @@ class CompanionServiceImplTest {
 
     @Test
     void 콘서트와_관람일로_내_프로필을_조회한다() {
-        CompanionPost post = buildPost(user, 10L, LocalDate.now().plusDays(1), WatchDay.DAY1);
-        when(companionPostRepository.findByUser_IdAndConcert_IdAndWatchDay(1L, 10L, WatchDay.DAY1))
+        CompanionPost post = buildPost(user, 10L, LocalDate.now().plusDays(1));
+        when(companionPostRepository.findByUser_IdAndSchedule_Id(1L, DAY1_OF_10))
                 .thenReturn(Optional.of(post));
 
-        CompanionResponseDto dto = companionService.getMyCompanion(1L, 10L, WatchDay.DAY1);
+        CompanionResponseDto dto = companionService.getMyCompanion(1L, 10L, DAY1_OF_10);
 
         assertThat(dto.getConcertId()).isEqualTo(10L);
     }
 
     @Test
     void 관람일이_지난_내_프로필을_조회하면_null을_반환한다() {
-        CompanionPost post = buildPost(user, 10L, LocalDate.now().minusDays(2), WatchDay.DAY1);
-        when(companionPostRepository.findByUser_IdAndConcert_IdAndWatchDay(1L, 10L, WatchDay.DAY1))
+        CompanionPost post = buildPost(user, 10L, LocalDate.now().minusDays(2));
+        when(companionPostRepository.findByUser_IdAndSchedule_Id(1L, DAY1_OF_10))
                 .thenReturn(Optional.of(post));
 
-        CompanionResponseDto dto = companionService.getMyCompanion(1L, 10L, WatchDay.DAY1);
+        CompanionResponseDto dto = companionService.getMyCompanion(1L, 10L, DAY1_OF_10);
 
         assertThat(dto).isNull();
     }
 
     @Test
     void 등록한_적_없는_내_프로필을_조회하면_null을_반환한다() {
-        when(companionPostRepository.findByUser_IdAndConcert_IdAndWatchDay(1L, 10L, WatchDay.DAY1))
+        when(companionPostRepository.findByUser_IdAndSchedule_Id(1L, DAY1_OF_10))
                 .thenReturn(Optional.empty());
 
-        CompanionResponseDto dto = companionService.getMyCompanion(1L, 10L, WatchDay.DAY1);
+        CompanionResponseDto dto = companionService.getMyCompanion(1L, 10L, DAY1_OF_10);
 
         assertThat(dto).isNull();
     }
@@ -1032,7 +1096,7 @@ class CompanionServiceImplTest {
                 .build();
         CompanionPost targetPost = buildPost(otherUser, 10L);
         when(companionPostRepository.findById(2L)).thenReturn(Optional.of(targetPost));
-        when(companionPostRepository.existsByUserAndConcert_IdAndWatchDay(user, 10L, WatchDay.DAY1))
+        when(companionPostRepository.existsByUserAndSchedule_Id(user, DAY1_OF_10))
                 .thenReturn(true);
 
         assertThat(companionService.existsMyCompanion(1L, 2L)).isTrue();
@@ -1042,7 +1106,7 @@ class CompanionServiceImplTest {
     void 대상_프로필과_같은_콘서트_날짜에_내_프로필이_없으면_false를_반환한다() {
         CompanionPost targetPost = buildPost(user, 10L);
         when(companionPostRepository.findById(2L)).thenReturn(Optional.of(targetPost));
-        when(companionPostRepository.existsByUserAndConcert_IdAndWatchDay(user, 10L, WatchDay.DAY1))
+        when(companionPostRepository.existsByUserAndSchedule_Id(user, DAY1_OF_10))
                 .thenReturn(false);
 
         assertThat(companionService.existsMyCompanion(1L, 2L)).isFalse();

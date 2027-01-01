@@ -34,6 +34,7 @@ erDiagram
     v_artists ||--o{ v_concert_imports : "artist_id = matched_artist_id"
     v_venues ||--o{ v_concerts : venue_id
 
+    v_concerts ||--o{ v_concert_schedules : concert_id
     v_concerts ||--o{ v_concert_showtimes : concert_id
     v_concerts ||--o{ v_concert_presales : concert_id
     v_concerts ||--o{ v_concert_general_sales : concert_id
@@ -44,6 +45,8 @@ erDiagram
     v_concerts ||--o{ v_chat_rooms : concert_id
     v_concerts |o--o{ v_concert_imports : "concert_id = published_concert_id"
 
+    v_performances ||--o{ v_performance_schedules : performance_id
+    v_concert_schedules ||--o{ v_performance_schedules : schedule_id
     v_performances ||--o{ v_performance_days : performance_id
     v_performances ||--o{ v_setlists : performance_id
     v_performances ||--o{ v_setlist_votes : performance_id
@@ -122,7 +125,8 @@ erDiagram
 
 | View | 컬럼 | 설명 |
 |---|---|---|
-| v_concert_showtimes | concert_id, show_date, start_time | 날짜별 시작 시각 (미정이면 NULL) |
+| v_concert_schedules | schedule_id, concert_id, show_date, start_time, day_no | 공연 일정(날짜별 한 건). day_no는 날짜순 DAY 번호(표시값 - 가운데 날짜가 추가되면 바뀐다). 이어지지 않은 날짜도 된다 |
+| v_concert_showtimes | concert_id, show_date, start_time | 날짜별 시작 시각 (미정이면 NULL). 공연 일정 구조 변경 뒤에는 v_concert_schedules와 같은 데이터(호환용 이름) |
 | v_concert_presales | presale_id, concert_id, opens_at, vendors | 선예매 오픈 시각, 예매처(JSON) |
 | v_concert_general_sales | general_sale_id, concert_id, opens_at, vendors | 일반 예매 오픈 시각, 예매처(JSON) |
 | v_venues | venue_id, name, address, capacity_min, capacity_max, latitude, longitude, lodging_visible, has_seat_view, created_at | 공연장 |
@@ -142,7 +146,8 @@ erDiagram
 | View | 컬럼 | 설명 |
 |---|---|---|
 | v_performances | performance_id, concert_id, artist_id, headliner, setlist_vote_enabled, display_order, expected_song_count | 출연 정보. 단독 공연은 1건. 페스티벌은 라인업 아티스트마다 1건 |
-| v_performance_days | performance_id, day_no | 페스티벌 출연 DAY (1부터) |
+| v_performance_schedules | performance_id, schedule_id, show_date | 페스티벌 라인업의 출연 일정. 단독 공연 출연 정보는 일정에 연결하지 않는다 |
+| v_performance_days | performance_id, day_no | 페스티벌 출연 DAY (1부터, 날짜순). 공연 일정 구조 변경 뒤에는 단독 공연의 DAY 1 행이 없다 |
 | v_setlists | setlist_id, performance_id, type, tour_name, performed_on, venue_name, result_mail_sent_at | type: RECENT(최근 공연), PREVIOUS_VISIT(지난 내한), ACTUAL(실제) |
 | v_setlist_songs | setlist_id, position, song_id | 셋리스트 곡 순서 (0부터, 앵코르 중복 가능) |
 | v_setlist_votes | vote_key, user_key, performance_id, result_mail_consent, updated_hour | 출연 정보당 회원 1건. **수정하면 통째로 교체**되고, 최초 투표 시각은 남지 않음 |
@@ -152,7 +157,7 @@ erDiagram
 
 | View | 컬럼 | 설명 |
 |---|---|---|
-| v_companion_posts | post_key, user_key, concert_id, watch_day, watch_style, visible, same_gender_only, created_hour, updated_hour | watch_day: DAY1~DAY4 / watch_style: ENTHUSIASTIC, NORMAL, QUIET / visible: 공개 여부 |
+| v_companion_posts | post_key, user_key, concert_id, watch_day, watch_style, visible, same_gender_only, created_hour, updated_hour, schedule_id, watch_date | watch_day: 관람일의 DAY 번호('DAY1' 형식, 날짜순, DAY5 이상 가능) / schedule_id·watch_date: 관람일(공연 일정) / watch_style: ENTHUSIASTIC, NORMAL, QUIET / visible: 공개 여부 |
 | v_companion_post_activities | post_key, activity | 함께 하고 싶은 활동 (여러 개): CONCERT, MEAL, PHOTO, GOODS, TALK |
 | v_companion_hearts | user_key, post_key, created_hour | 하트를 누른 회원 → 받은 프로필. **취소하면 행이 사라짐** |
 

@@ -25,6 +25,7 @@ import com.loop.loop_backend.Venue.domain.Venue;
 import com.loop.loop_backend.Venue.repository.VenueRepository;
 import com.loop.loop_backend.common.exception.BusinessException;
 import com.loop.loop_backend.common.exception.ErrorCode;
+import com.loop.loop_backend.support.ConcertFixtures;
 import jakarta.persistence.EntityManager;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Nested;
@@ -89,15 +90,15 @@ class AiJobServiceTest {
     }
 
     private Concert stage() {
-        return concertRepository.save(Concert.builder()
-                .title("YUURI LIVE 2026 IN SEOUL").category(ConcertCategory.STAGE)
-                .startDate(LocalDate.of(2026, 12, 5)).endDate(LocalDate.of(2026, 12, 6)).build());
+        return concertRepository.save(ConcertFixtures.period(Concert.builder()
+                .title("YUURI LIVE 2026 IN SEOUL").category(ConcertCategory.STAGE).build(), LocalDate.of(2026, 12, 5), LocalDate.of(2026, 12, 6)));
     }
 
     private Concert festival(LocalDate startDate) {
-        return concertRepository.save(Concert.builder()
-                .title("WONDERLIVET 2026").category(ConcertCategory.FESTIVAL)
-                .startDate(startDate).endDate(startDate == null ? null : startDate.plusDays(2)).build());
+        // 사흘짜리 페스티벌(startDate가 없으면 날짜 미정)
+        return concertRepository.save(ConcertFixtures.period(Concert.builder()
+                .title("WONDERLIVET 2026").category(ConcertCategory.FESTIVAL).build(),
+                startDate, startDate == null ? null : startDate.plusDays(2)));
     }
 
     private Long createJob(AiJobType type, Concert concert) {
@@ -695,9 +696,9 @@ class AiJobServiceTest {
 
         private Performance lineup(Concert festival, Artist artist, boolean headliner, int... days) {
             Performance performance = Performance.builder().concert(festival).artist(artist)
-                    .day(days[0]).displayOrder(1).build();
+                    .schedule(ConcertFixtures.day(festival, days[0])).displayOrder(1).build();
             for (int i = 1; i < days.length; i++) {
-                performance.addDay(days[i]);
+                performance.addSchedule(ConcertFixtures.day(festival, days[i]));
             }
             performance.changeHeadliner(headliner);
             return performanceRepository.save(performance);
@@ -720,10 +721,9 @@ class AiJobServiceTest {
         @Test
         void 단독_공연_셋리스트는_아티스트와_곡_목록과_예상_곡_수와_공연_기간을_담는다() throws Exception {
             Artist artist = yuuri();
-            Concert concert = concertRepository.save(Concert.builder()
+            Concert concert = concertRepository.save(ConcertFixtures.period(Concert.builder()
                     .title("YUURI LIVE 2026 IN SEOUL").category(ConcertCategory.STAGE).artist(artist)
-                    .startDate(LocalDate.of(2026, 12, 5)).endDate(LocalDate.of(2026, 12, 6))
-                    .venue("인스파이어 아레나").build());
+                    .venue("인스파이어 아레나").build(), LocalDate.of(2026, 12, 5), LocalDate.of(2026, 12, 6)));
             Performance performance = solo(concert, artist);
             performance.changeExpectedSongCount(22);
             Song dry = song(artist, "ドライフラワー", "Dry Flower", "드라이플라워", 1);
@@ -743,6 +743,7 @@ class AiJobServiceTest {
             assertThat(payload.get("artist").get("nameAlias").asText()).isEqualTo("優里");
             assertThat(payload.get("startDate").asText()).isEqualTo("2026-12-05");
             assertThat(payload.get("endDate").asText()).isEqualTo("2026-12-06");
+            assertThat(texts(payload.get("showDates"))).containsExactly("2026-12-05", "2026-12-06"); // 단독 공연은 공연의 모든 일정
             assertThat(payload.get("venueName").asText()).isEqualTo("인스파이어 아레나");
             assertThat(payload.get("expectedSongCount").asInt()).isEqualTo(22);
             assertThat(payload.get("songs")).hasSize(2);
@@ -756,11 +757,10 @@ class AiJobServiceTest {
         @Test
         void 한글_별칭이_앞에_오는_공연_별칭을_담는다() throws Exception {
             Artist artist = yuuri();
-            Concert concert = concertRepository.save(Concert.builder()
+            Concert concert = concertRepository.save(ConcertFixtures.period(Concert.builder()
                     .title("YUURI LIVE 2026 IN SEOUL").category(ConcertCategory.STAGE)
-                    .startDate(LocalDate.of(2026, 12, 5))
                     .titleAliases(new ArrayList<>(List.of("YUURI LIVE", "유우리 내한", "Yuuri Seoul", "유우리 콘서트")))
-                    .build());
+                    .build(), LocalDate.of(2026, 12, 5), null));
             Performance performance = solo(concert, artist);
 
             JsonNode aliases = payloadOf(createSetlist(concert, performance.getId())).get("titleAliases");
@@ -802,6 +802,21 @@ class AiJobServiceTest {
             assertThat(payload.get("title").asText()).isEqualTo("WONDERLIVET 2026");
             assertThat(payload.get("artist").get("name").asText()).isEqualTo("Yuuri");
             assertThat(payload.get("startDate").asText()).isEqualTo("2026-11-21");
+            assertThat(payload.get("endDate").asText()).isEqualTo("2026-11-22");
+            assertThat(texts(payload.get("showDates"))).containsExactly("2026-11-21", "2026-11-22");
+        }
+
+        @Test
+        void 페스티벌_아티스트의_출연일이_이어지지_않으면_showDates는_출연한_날만_담는다() throws Exception {
+            // 11/20, 11/21, 11/22 페스티벌에서 DAY1·DAY3 출연 - 사이의 11/21에는 나오지 않는다
+            Artist artist = yuuri();
+            Concert festival = festival(LocalDate.of(2026, 11, 20));
+            Performance headliner = lineup(festival, artist, true, 1, 3);
+
+            JsonNode payload = payloadOf(createSetlist(festival, headliner.getId()));
+
+            assertThat(texts(payload.get("showDates"))).containsExactly("2026-11-20", "2026-11-22");
+            assertThat(payload.get("startDate").asText()).isEqualTo("2026-11-20"); // 기존 워커용 경계값
             assertThat(payload.get("endDate").asText()).isEqualTo("2026-11-22");
         }
 
@@ -923,13 +938,12 @@ class AiJobServiceTest {
         void 공연_정보_payload는_공연과_대표_아티스트와_예매처를_담는다() throws Exception {
             Artist yuuri = artistRepository.save(Artist.builder().name("Yuuri").nameKo("유우리").nameAlias("優里")
                     .nationality(Nationality.JP).build());
-            Concert concert = concertRepository.save(Concert.builder()
+            Concert concert = concertRepository.save(ConcertFixtures.period(Concert.builder()
                     .kopisId("PF297519").title("YUURI LIVE 2026 IN SEOUL").category(ConcertCategory.STAGE)
                     .artist(yuuri)
-                    .startDate(LocalDate.of(2026, 12, 5)).endDate(LocalDate.of(2026, 12, 6))
                     .venue("인스파이어 아레나")
                     .ticketVendors(List.of(new TicketVendorInfo("NOL", "https://nol"), new TicketVendorInfo("NOL", "https://nol2")))
-                    .build());
+                    .build(), LocalDate.of(2026, 12, 5), LocalDate.of(2026, 12, 6)));
 
             JsonNode payload = payloadOf(createJob(AiJobType.CONCERT_ENRICH, concert));
 
@@ -975,11 +989,10 @@ class AiJobServiceTest {
         @Test
         void 공연장은_공연장_관리에_연결된_이름을_먼저_쓴다() throws Exception {
             Venue kintex = venueRepository.save(Venue.builder().name("킨텍스 제2전시장").address("경기도 고양시").build());
-            Concert concert = concertRepository.save(Concert.builder()
+            Concert concert = concertRepository.save(ConcertFixtures.period(Concert.builder()
                     .title("WONDERLIVET 2026").category(ConcertCategory.FESTIVAL)
-                    .startDate(LocalDate.of(2026, 11, 20)).endDate(LocalDate.of(2026, 11, 22))
                     .venue("KINTEX").linkedVenue(kintex)
-                    .build());
+                    .build(), LocalDate.of(2026, 11, 20), LocalDate.of(2026, 11, 22)));
 
             JsonNode payload = payloadOf(createJob(AiJobType.FESTIVAL_LINEUP, concert));
 
@@ -988,12 +1001,11 @@ class AiJobServiceTest {
 
         @Test
         void 라인업_payload는_공연명_별칭_기간_공연장을_담는다() throws Exception {
-            Concert concert = concertRepository.save(Concert.builder()
+            Concert concert = concertRepository.save(ConcertFixtures.period(Concert.builder()
                     .title("WONDERLIVET 2026").category(ConcertCategory.FESTIVAL)
                     .titleAliases(new ArrayList<>(List.of("원더리벳 2026")))
-                    .startDate(LocalDate.of(2026, 11, 20)).endDate(LocalDate.of(2026, 11, 22))
                     .venue("킨텍스")
-                    .build());
+                    .build(), LocalDate.of(2026, 11, 20), LocalDate.of(2026, 11, 22)));
 
             JsonNode payload = payloadOf(createJob(AiJobType.FESTIVAL_LINEUP, concert));
 
@@ -1002,7 +1014,27 @@ class AiJobServiceTest {
             assertThat(payload.get("titleAliases").get(0).asText()).isEqualTo("원더리벳 2026");
             assertThat(payload.get("startDate").asText()).isEqualTo("2026-11-20");
             assertThat(payload.get("endDate").asText()).isEqualTo("2026-11-22");
+            assertThat(texts(payload.get("showDates"))).containsExactly("2026-11-20", "2026-11-21", "2026-11-22");
             assertThat(payload.get("venueName").asText()).isEqualTo("킨텍스");
         }
+
+        @Test
+        void 이어지지_않은_페스티벌의_라인업_payload는_실제_공연_날짜만_showDates로_담는다() throws Exception {
+            Concert concert = concertRepository.save(ConcertFixtures.scheduled(Concert.builder()
+                    .title("WINTER FES").category(ConcertCategory.FESTIVAL).build(),
+                    LocalDate.of(2026, 12, 12), LocalDate.of(2026, 12, 5), LocalDate.of(2026, 12, 6)));
+
+            JsonNode payload = payloadOf(createJob(AiJobType.FESTIVAL_LINEUP, concert));
+
+            assertThat(texts(payload.get("showDates"))).containsExactly("2026-12-05", "2026-12-06", "2026-12-12");
+            assertThat(payload.get("startDate").asText()).isEqualTo("2026-12-05");
+            assertThat(payload.get("endDate").asText()).isEqualTo("2026-12-12");
+        }
+    }
+
+    private static List<String> texts(JsonNode array) {
+        List<String> values = new ArrayList<>();
+        array.forEach(node -> values.add(node.asText()));
+        return values;
     }
 }

@@ -73,7 +73,8 @@ public class CompanionHeartController {
     }
 
     @GetMapping("/me/hearts/{concertId}")
-    @Operation(summary = "하트 탭 콘서트 상세 조회", description = "특정 콘서트에서 내가 하트한 프로필 전체를 관람일(day)별로 묶어서 조회합니다.")
+    @Operation(summary = "하트 탭 콘서트 상세 조회", description = "특정 콘서트에서 내가 하트한 프로필 전체를 관람일(day)별로 묶어서 조회합니다. " +
+            "days의 키는 \"DAY1\" 형식으로 DAY 순서대로 나오고(DAY10은 DAY2 뒤), 각 프로필에 scheduleId·watchDate가 있다.")
     @ApiResponses({
             @ApiResponse(responseCode = "200", description = "조회 성공"),
             @ApiResponse(responseCode = "404", description = "콘서트 없음",

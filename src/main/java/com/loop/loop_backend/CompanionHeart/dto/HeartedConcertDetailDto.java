@@ -1,6 +1,5 @@
 package com.loop.loop_backend.CompanionHeart.dto;
 
-import com.loop.loop_backend.CompanionPost.domain.WatchDay;
 import com.loop.loop_backend.Concert.domain.CompanionStatus;
 import com.loop.loop_backend.CompanionPost.dto.CompanionResponseDto;
 import io.swagger.v3.oas.annotations.media.Schema;
@@ -32,8 +31,9 @@ public class HeartedConcertDetailDto {
     @Schema(description = "콘서트 종료일")
     private final LocalDate endDate;
 
-    @Schema(description = "관람 일차별 하트한 동행 프로필 목록")
-    private final Map<WatchDay, List<CompanionResponseDto>> days;
+    @Schema(description = "관람 일차별 하트한 동행 프로필 목록. 키는 \"DAY1\" 형식이고 DAY 순서대로 나온다. " +
+            "각 프로필에 scheduleId·watchDate가 있다")
+    private final Map<String, List<CompanionResponseDto>> days;
 
     @Schema(description = "동행 기능 상태. CLOSED면 프로필 대신 종료 안내를 보여준다(비공개 공연도 열린 적이 있으면 CLOSED)",
             example = "OPEN")
@@ -41,7 +41,7 @@ public class HeartedConcertDetailDto {
 
     public HeartedConcertDetailDto(Long concertId, String concertTitle, Long artistId, String artistName,
                                     LocalDate startDate, LocalDate endDate,
-                                    Map<WatchDay, List<CompanionResponseDto>> days, CompanionStatus companionStatus) {
+                                    Map<String, List<CompanionResponseDto>> days, CompanionStatus companionStatus) {
         this.concertId = concertId;
         this.concertTitle = concertTitle;
         this.artistId = artistId;

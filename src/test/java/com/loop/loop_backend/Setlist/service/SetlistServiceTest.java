@@ -18,6 +18,7 @@ import com.loop.loop_backend.Song.Repository.SongRepository;
 import com.loop.loop_backend.Song.domain.Song;
 import com.loop.loop_backend.common.exception.BusinessException;
 import com.loop.loop_backend.common.exception.ErrorCode;
+import com.loop.loop_backend.support.ConcertFixtures;
 import jakarta.persistence.EntityManager;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -67,10 +68,9 @@ class SetlistServiceTest {
     }
 
     private Concert saveSoloConcert(String title, boolean published) {
-        return concertRepository.save(Concert.builder()
+        return concertRepository.save(ConcertFixtures.period(Concert.builder()
                 .title(title).category(ConcertCategory.STAGE).artist(yuuri).published(published)
-                .startDate(LocalDate.of(2026, 11, 20)).endDate(LocalDate.of(2026, 11, 20))
-                .build());
+                .build(), LocalDate.of(2026, 11, 20), LocalDate.of(2026, 11, 20)));
     }
 
     private Performance saveSolo(Concert concert) {
@@ -78,11 +78,11 @@ class SetlistServiceTest {
     }
 
     private Performance saveFestivalLineup(boolean headliner) {
-        Concert festival = concertRepository.save(Concert.builder()
+        Concert festival = concertRepository.save(ConcertFixtures.period(Concert.builder()
                 .title("SUMMER SONIC").category(ConcertCategory.FESTIVAL)
-                .startDate(LocalDate.of(2026, 11, 20)).endDate(LocalDate.of(2026, 11, 21))
-                .build());
-        Performance lineup = Performance.builder().concert(festival).artist(yuuri).day(1).displayOrder(1).build();
+                .build(), LocalDate.of(2026, 11, 20), LocalDate.of(2026, 11, 21)));
+        Performance lineup = Performance.builder().concert(festival).artist(yuuri)
+                .schedule(ConcertFixtures.day(festival, 1)).displayOrder(1).build();
         lineup.changeHeadliner(headliner);
         return performanceRepository.save(lineup);
     }
@@ -374,10 +374,9 @@ class SetlistServiceTest {
     // ---------- 이전 실제 셋리스트 불러오기 (F-1) ----------
 
     private Concert saveSoloConcertOn(String title, LocalDate startDate) {
-        return concertRepository.save(Concert.builder()
+        return concertRepository.save(ConcertFixtures.period(Concert.builder()
                 .title(title).category(ConcertCategory.STAGE).artist(yuuri).venue("Zepp Haneda")
-                .startDate(startDate).endDate(startDate)
-                .build());
+                .build(), startDate, startDate));
     }
 
     @Test
@@ -393,8 +392,8 @@ class SetlistServiceTest {
         service.save(newer.getId(), newerPerformance.getId(), SetlistType.RECENT, past(s1.getId()));
         save(SetlistType.ACTUAL, actual(s3.getId()));
         Artist ado = artistRepository.save(Artist.builder().name("Ado").build());
-        Concert adoConcert = concertRepository.save(Concert.builder().title("ADO").category(ConcertCategory.STAGE)
-                .artist(ado).startDate(LocalDate.of(2025, 12, 1)).endDate(LocalDate.of(2025, 12, 1)).build());
+        Concert adoConcert = concertRepository.save(ConcertFixtures.period(Concert.builder().title("ADO").category(ConcertCategory.STAGE)
+                .artist(ado).build(), LocalDate.of(2025, 12, 1), LocalDate.of(2025, 12, 1)));
         Performance adoPerformance = performanceRepository.save(Performance.solo(adoConcert, ado));
         service.save(adoConcert.getId(), adoPerformance.getId(), SetlistType.ACTUAL, actual(song(ado, "うっせぇわ", 1).getId()));
         em.flush();
@@ -414,15 +413,15 @@ class SetlistServiceTest {
     }
 
     @Test
-    @DisplayName("페스티벌 헤드라이너의 실제 셋리스트도 나오고 날짜는 시작일 + (첫 출연 DAY - 1)이다")
+    @DisplayName("페스티벌 헤드라이너의 실제 셋리스트도 나오고 날짜는 그 아티스트의 첫 출연 일정 날짜다")
     void previousActuals_IncludesFestivalHeadlinerWithDayDate() {
         // given - DAY2·DAY3 헤드라이너
-        Concert festival = concertRepository.save(Concert.builder()
+        Concert festival = concertRepository.save(ConcertFixtures.period(Concert.builder()
                 .title("SUMMER SONIC").category(ConcertCategory.FESTIVAL)
-                .startDate(LocalDate.of(2025, 8, 15)).endDate(LocalDate.of(2025, 8, 17))
-                .build());
-        Performance headliner = Performance.builder().concert(festival).artist(yuuri).day(2).displayOrder(1).build();
-        headliner.addDay(3);
+                .build(), LocalDate.of(2025, 8, 15), LocalDate.of(2025, 8, 17)));
+        Performance headliner = Performance.builder().concert(festival).artist(yuuri)
+                .schedule(ConcertFixtures.day(festival, 2)).displayOrder(1).build();
+        headliner.addSchedule(ConcertFixtures.day(festival, 3));
         headliner.changeHeadliner(true);
         performanceRepository.save(headliner);
         service.save(festival.getId(), headliner.getId(), SetlistType.ACTUAL, actual(s1.getId()));

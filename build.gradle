@@ -40,6 +40,10 @@ dependencies {
     testImplementation 'org.springframework.security:spring-security-test'
     testCompileOnly 'org.projectlombok:lombok'
     testRuntimeOnly 'org.junit.platform:junit-platform-launcher'
+    // 실제 MySQL로 FK·삭제 연쇄·동시성을 검증하는 테스트용(@Tag("mysql"), ./gradlew mysqlTest). 버전은 Spring Boot가 관리
+    testImplementation 'org.springframework.boot:spring-boot-testcontainers'
+    testImplementation 'org.testcontainers:junit-jupiter'
+    testImplementation 'org.testcontainers:mysql'
     testAnnotationProcessor 'org.projectlombok:lombok'
 
     implementation 'io.jsonwebtoken:jjwt-api:0.12.6'
@@ -71,6 +75,19 @@ sentry {
     autoInstallation { enabled = false }
 }
 
+// 기본 테스트(H2)는 Docker 없이 돈다. MySQL 컨테이너가 필요한 테스트는 mysqlTest로만 실행한다
 tasks.named('test') {
-    useJUnitPlatform()
+    useJUnitPlatform {
+        excludeTags 'mysql'
+    }
+}
+
+tasks.register('mysqlTest', Test) {
+    description = 'Testcontainers MySQL 8.0으로 FK·삭제 연쇄·동시성 테스트를 실행한다(Docker 필요).'
+    group = 'verification'
+    testClassesDirs = sourceSets.test.output.classesDirs
+    classpath = sourceSets.test.runtimeClasspath
+    useJUnitPlatform {
+        includeTags 'mysql'
+    }
 }

@@ -20,8 +20,8 @@ import java.util.Set;
 // 예정 공연 상세. 어드민이 입력한 값(공연장 관리의 공연장, DAY별 공연 시각, 선예매·일반예매, 숙소, 관련 상품)을 내려준다.
 // 비공개 공연은 상세에 들어올 수 없다(서비스에서 403).
 //
-// 공연장 관리·공연 시각 입력이 생기기 전에 승인된 공연은 venue·showtimes를 KOPIS 값으로 대신 채운다
-// (ConcertVenueDto, ConcertShowtimeDto 참고). 예매는 일시가 정해진 블록만 나가므로, 이전 공연의 KOPIS 예매처는
+// 공연장 관리가 생기기 전에 승인된 공연은 venue를 KOPIS 값으로 대신 채운다(ConcertVenueDto 참고).
+// showtimes는 공연 일정 그대로다(예전 공연의 KOPIS 시각은 데이터 이관 때 일정에 채운다). 예매는 일시가 정해진 블록만 나가므로, 이전 공연의 KOPIS 예매처는
 // 관리자가 예매 일시를 넣기 전까지 보이지 않는다.
 //
 // null 표기는 OpenAPI 3.0의 nullable=true 대신 3.1 방식(types에 "null" 포함)을 쓴다.
@@ -67,7 +67,7 @@ public class ConcertUpcomingDetailDto {
             types = {"integer", "null"})
     private final Integer dday;
 
-    @Schema(description = "DAY별 공연 시각. 기간의 모든 DAY가 순서대로 나오고 미정인 DAY는 startTime이 null. 기간이 없으면 빈 목록",
+    @Schema(description = "공연 일정(DAY별 시각). 날짜순이고 이어지지 않은 날짜도 DAY가 이어진다. 시각 미정이면 startTime이 null. 날짜 미정이면 빈 목록",
             requiredMode = Schema.RequiredMode.REQUIRED)
     private final List<ConcertShowtimeDto> showtimes;
 

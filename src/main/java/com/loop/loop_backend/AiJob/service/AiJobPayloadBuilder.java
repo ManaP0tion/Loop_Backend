@@ -8,6 +8,7 @@ import com.loop.loop_backend.AiJob.dto.payload.FestivalLineupPayload;
 import com.loop.loop_backend.AiJob.dto.payload.SetlistActualPayload;
 import com.loop.loop_backend.Artist.domain.Artist;
 import com.loop.loop_backend.Concert.domain.Concert;
+import com.loop.loop_backend.Concert.domain.ConcertSchedule;
 import com.loop.loop_backend.Concert.domain.TicketVendorInfo;
 import com.loop.loop_backend.Performance.domain.Performance;
 import com.loop.loop_backend.Song.domain.Song;
@@ -36,16 +37,13 @@ public class AiJobPayloadBuilder {
 
     /**
      * 셋리스트 payload. 출연 정보 하나(= 아티스트 한 명)의 셋리스트를 찾는다.
-     * 날짜: 단독 공연은 공연 기간, 페스티벌은 그 출연 정보의 DAY(DAY 1 = 시작일)를 날짜로 바꾼 첫날 ~ 마지막 날.
+     * 날짜: 단독 공연은 공연의 모든 일정, 페스티벌은 그 출연 정보에 연결된 일정(showDates).
+     * startDate·endDate는 그 첫날·마지막 날(기존 워커 호환) - 시작일~종료일을 연속 날짜로 추정하지 않도록 showDates를 함께 보낸다.
      */
     public SetlistActualPayload setlistActual(Concert concert, Performance performance, List<Song> songs) {
-        LocalDate startDate = concert.getStartDate();
-        LocalDate endDate = concert.getEndDate();
-        if (concert.isFestival() && startDate != null && !performance.getDays().isEmpty()) {
-            LocalDate day1 = startDate;
-            startDate = day1.plusDays(performance.getDays().first() - 1L);
-            endDate = day1.plusDays(performance.getDays().last() - 1L);
-        }
+        List<LocalDate> showDates = concert.isFestival() ? performance.showDates() : scheduleDates(concert);
+        LocalDate startDate = showDates.isEmpty() ? concert.getStartDate() : showDates.get(0);
+        LocalDate endDate = showDates.isEmpty() ? concert.getEndDate() : showDates.get(showDates.size() - 1);
         return new SetlistActualPayload(
                 concert.getId(),
                 concert.getCategory(),
@@ -59,7 +57,8 @@ public class AiJobPayloadBuilder {
                 songs == null ? List.of() : songs.stream()
                         .map(song -> new AiSongPayload(song.getId(), song.getTitleOriginal(),
                                 song.getTitleRomanized(), song.getTitleKo()))
-                        .toList());
+                        .toList(),
+                showDates);
     }
 
     private ConcertEnrichPayload concertEnrich(Concert concert) {
@@ -83,7 +82,13 @@ public class AiJobPayloadBuilder {
                 koreanFirst(concert.getTitleAliases()),
                 concert.getStartDate(),
                 concert.getEndDate(),
-                venueName(concert));
+                venueName(concert),
+                scheduleDates(concert));
+    }
+
+    /** 공연의 실제 날짜 목록(일정 날짜순). 날짜 미정이면 빈 목록. */
+    private static List<LocalDate> scheduleDates(Concert concert) {
+        return concert.getSchedules().stream().map(ConcertSchedule::getDate).toList();
     }
 
     /**

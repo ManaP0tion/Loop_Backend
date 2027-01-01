@@ -1,14 +1,12 @@
 package com.loop.loop_backend.CompanionPost.dto;
 
-import com.loop.loop_backend.CompanionPost.domain.CompanionActivity;
 import com.loop.loop_backend.CompanionPost.domain.CompanionPost;
-import com.loop.loop_backend.CompanionPost.domain.WatchDay;
-import com.loop.loop_backend.CompanionPost.domain.WatchStyle;
 import com.loop.loop_backend.HashTag.domain.UserHashtag;
 import com.loop.loop_backend.User.domain.Gender;
 import io.swagger.v3.oas.annotations.media.Schema;
 import lombok.Getter;
 
+import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.util.List;
 import java.util.Map;
@@ -39,8 +37,15 @@ public class CompanionResponseDto {
     @Schema(description = "콘서트 PK", example = "1")
     private final Long concertId;
 
-    @Schema(description = "관람 일차", example = "DAY1")
-    private final WatchDay watchDay;
+    @Schema(description = "관람 일차(표시용). 공연 일정의 날짜순으로 계산한 DAY 번호라 가운데 날짜가 추가되면 바뀔 수 있다. DAY5 이상도 같은 형식",
+            example = "DAY1")
+    private final String watchDay;
+
+    @Schema(description = "관람할 공연 일정 id", example = "101")
+    private final Long scheduleId;
+
+    @Schema(description = "관람 날짜", example = "2026-12-05")
+    private final LocalDate watchDate;
 
     @Schema(description = "함께 하고 싶은 활동 목록 (v2 목록 카드에서는 쓰지 않고 상세에서만 보여준다)")
     private final List<EnumLabelDto> activities;
@@ -76,6 +81,8 @@ public class CompanionResponseDto {
         this.age = post.getUser().getAge();
         this.concertId = post.getConcert().getId();
         this.watchDay = post.getWatchDay();
+        this.scheduleId = post.getSchedule().getId();
+        this.watchDate = post.getWatchDate();
         this.activities = post.getActivities().stream()
                 .map(activity -> new EnumLabelDto(activity.name(), activity.getLabel()))
                 .toList();

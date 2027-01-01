@@ -2,6 +2,7 @@ package com.loop.loop_backend.Artist.service;
 
 import com.loop.loop_backend.Artist.domain.Artist;
 import com.loop.loop_backend.Artist.repository.ArtistRepository;
+import com.loop.loop_backend.Concert.service.ConcertDeletionService;
 import com.loop.loop_backend.Song.domain.Song;
 import com.loop.loop_backend.common.exception.BusinessException;
 import com.loop.loop_backend.common.exception.ErrorCode;
@@ -22,7 +23,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 // - 다른 아티스트의 곡은 남는다.
 // - 없는 아티스트를 지우면 ARTIST_NOT_FOUND.
 @DataJpaTest
-@Import(ArtistServiceImpl.class)
+@Import({ArtistServiceImpl.class, ConcertDeletionService.class})
 class ArtistDeleteTest {
 
     @Autowired private ArtistService artistService;

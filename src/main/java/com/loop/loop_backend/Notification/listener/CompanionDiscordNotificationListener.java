@@ -44,9 +44,9 @@ public class CompanionDiscordNotificationListener {
                         text == null || text.isBlank() ? "-" : text);
     }
 
-    /** DAY1 (2026.11.03). 공연 날짜가 미정이면 DAY만 */
+    /** DAY1 (2026.11.03). 날짜가 없으면(예전 이벤트 형식) DAY만 */
     private static String watchDay(CompanionCreatedEvent event) {
-        if (event.watchDate() == null) return event.watchDay().name();
-        return event.watchDay().name() + " (" + event.watchDate().format(DATE) + ")";
+        if (event.watchDate() == null) return event.watchDay();
+        return event.watchDay() + " (" + event.watchDate().format(DATE) + ")";
     }
 }

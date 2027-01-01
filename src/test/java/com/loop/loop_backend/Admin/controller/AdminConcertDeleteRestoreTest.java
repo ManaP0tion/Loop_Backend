@@ -3,6 +3,7 @@ package com.loop.loop_backend.Admin.controller;
 import com.loop.loop_backend.Admin.service.AdminAccessLogService;
 import com.loop.loop_backend.Chat.repository.ChatRoomRepository;
 import com.loop.loop_backend.Concert.repository.ConcertRepository;
+import com.loop.loop_backend.Concert.service.ConcertDeletionService;
 import com.loop.loop_backend.ConcertImport.service.ConcertImportService;
 import com.loop.loop_backend.common.exception.BusinessException;
 import com.loop.loop_backend.common.exception.ErrorCode;
@@ -11,7 +12,6 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
-import org.mockito.InOrder;
 import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
@@ -20,7 +20,6 @@ import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.setup.MockMvcBuilders;
 
 import static org.mockito.Mockito.doThrow;
-import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.when;
 import static org.mockito.Mockito.verify;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
@@ -34,6 +33,7 @@ class AdminConcertDeleteRestoreTest {
     @Mock ConcertRepository concertRepository;
     @Mock ChatRoomRepository chatRoomRepository;
     @Mock ConcertImportService concertImportService;
+    @Mock ConcertDeletionService concertDeletionService;
     @Mock AdminAccessLogService accessLog;
     @InjectMocks AdminController controller; // 여기에 쓰지 않는 의존성은 null로 둔다
 
@@ -48,16 +48,12 @@ class AdminConcertDeleteRestoreTest {
     }
 
     @Test
-    @DisplayName("공연을 삭제하면 대기열 행을 삭제됨으로 바꾼 뒤 공연을 지운다")
-    void deleteConcert_WhenConcertExists_MarksImportDeletedThenDeletes() throws Exception {
-        when(concertRepository.existsById(31L)).thenReturn(true);
-
+    @DisplayName("공연 삭제는 공통 공연 삭제 로직에 맡긴다(대기열 삭제 표시·채팅방 정리·참조 데이터 먼저 삭제는 ConcertDeletionServiceTest)")
+    void deleteConcert_DelegatesToConcertDeletionService() throws Exception {
         mockMvc.perform(delete("/api/admin/concerts/{id}", 31L))
                 .andExpect(status().isOk());
 
-        InOrder order = inOrder(concertImportService, concertRepository);
-        order.verify(concertImportService).markDeletedByConcert(31L);
-        order.verify(concertRepository).deleteById(31L);
+        verify(concertDeletionService).delete(31L);
     }
 
     @Test

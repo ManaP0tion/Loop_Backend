@@ -4,17 +4,18 @@ import com.loop.loop_backend.Block.repository.BlockRepository;
 import com.loop.loop_backend.CompanionHeart.repository.CompanionHeartRepository;
 import com.loop.loop_backend.CompanionPost.domain.CompanionActivity;
 import com.loop.loop_backend.CompanionPost.domain.CompanionPost;
-import com.loop.loop_backend.CompanionPost.domain.WatchDay;
 import com.loop.loop_backend.CompanionPost.domain.WatchStyle;
 import com.loop.loop_backend.CompanionPost.dto.CompanionDetailResponseDto;
 import com.loop.loop_backend.CompanionPost.dto.CompanionRequestDto;
 import com.loop.loop_backend.CompanionPost.dto.CompanionResponseDto;
 import com.loop.loop_backend.CompanionPost.dto.CompanionResponseDto.HashtagSummary;
+import com.loop.loop_backend.CompanionPost.dto.CompanionUpdateRequestDto;
 import com.loop.loop_backend.CompanionPost.event.CompanionCreatedEvent;
 import com.loop.loop_backend.CompanionPost.repository.CompanionPostRepository;
 import com.loop.loop_backend.CompanionPost.repository.CompanionPostSpecifications;
 import com.loop.loop_backend.Concert.domain.CompanionStatus;
 import com.loop.loop_backend.Concert.domain.Concert;
+import com.loop.loop_backend.Concert.domain.ConcertSchedule;
 import com.loop.loop_backend.Concert.repository.ConcertRepository;
 import com.loop.loop_backend.FavoriteArtist.repository.FavoriteArtistRepository;
 import com.loop.loop_backend.FavoriteArtist.repository.UserArtistId;
@@ -26,6 +27,7 @@ import com.loop.loop_backend.User.domain.User;
 import com.loop.loop_backend.User.repository.UserRepository;
 import com.loop.loop_backend.common.dto.PageResponseDto;
 import com.loop.loop_backend.common.exception.BusinessException;
+import com.loop.loop_backend.common.exception.ConstraintViolations;
 import com.loop.loop_backend.common.exception.ErrorCode;
 import com.loop.loop_backend.common.time.ExpiryCutoff;
 import jakarta.persistence.EntityManager;
@@ -89,15 +91,18 @@ public class CompanionServiceImpl implements CompanionService {
             throw new BusinessException(ErrorCode.COMPANION_NOT_OPEN);
         }
 
-        if (companionPostRepository.existsByUserAndConcert_IdAndWatchDay(
-                user, requestDto.getConcertId(), requestDto.getWatchDay())) {
+        // 관람일은 이 공연의 일정 중 하나. 다른 공연의 일정·없는 일정·날짜 미정 공연(일정 없음)은 400
+        ConcertSchedule schedule = concert.findSchedule(requestDto.getScheduleId())
+                .orElseThrow(() -> new BusinessException(ErrorCode.INVALID_CONCERT_SCHEDULE));
+
+        if (companionPostRepository.existsByUserAndSchedule_Id(user, schedule.getId())) {
             throw new BusinessException(ErrorCode.COMPANION_POST_ALREADY_EXISTS);
         }
 
         CompanionPost post = CompanionPost.builder()
                 .user(user)
                 .concert(concert)
-                .watchDay(requestDto.getWatchDay())
+                .schedule(schedule)
                 .activities(requestDto.getActivities())
                 .watchStyle(requestDto.getWatchStyle())
                 .messageToCompanion(requestDto.getMessageToCompanion())
@@ -106,8 +111,14 @@ public class CompanionServiceImpl implements CompanionService {
         try {
             companionPostRepository.saveAndFlush(post);
         } catch (DataIntegrityViolationException e) {
-            // 사전 존재 체크와 저장 사이의 동시 요청 레이스 - DB 유니크 제약이 최종 방어선
-            throw new BusinessException(ErrorCode.COMPANION_POST_ALREADY_EXISTS);
+            // 사전 검사와 저장 사이의 동시 요청 - DB 제약이 최종 방어선. 어느 제약인지로 응답을 나눈다
+            if (ConstraintViolations.violated(e, CompanionPost.UQ_USER_SCHEDULE)) {
+                throw new BusinessException(ErrorCode.COMPANION_POST_ALREADY_EXISTS); // 같은 관람일에 동시에 두 번 작성
+            }
+            if (ConstraintViolations.violated(e, CompanionPost.FK_SCHEDULE)) {
+                throw new BusinessException(ErrorCode.INVALID_CONCERT_SCHEDULE);     // 그사이 관리자가 그 날짜를 지움
+            }
+            throw e;
         }
 
         // 디스코드 동행 채널 알림 - 커밋 뒤에만 나간다(CompanionDiscordNotificationListener)
@@ -116,7 +127,7 @@ public class CompanionServiceImpl implements CompanionService {
     }
 
     @Override
-    public PageResponseDto<CompanionResponseDto> getWatchingCompanions(Long userId, Long concertId, WatchDay watchDay,
+    public PageResponseDto<CompanionResponseDto> getWatchingCompanions(Long userId, Long concertId, Long scheduleId,
                                                                         Gender gender, List<AgeGroup> ageGroups, Pageable pageable) {
         Gender viewerGender = userRepository.findById(userId)
                 .orElseThrow(() -> new BusinessException(ErrorCode.USER_NOT_FOUND))
@@ -124,18 +135,18 @@ public class CompanionServiceImpl implements CompanionService {
 
         Specification<CompanionPost> spec = Specification.allOf(
                 CompanionPostSpecifications.concertIdEquals(concertId),
-                CompanionPostSpecifications.watchDayEquals(watchDay),
+                CompanionPostSpecifications.scheduleIdEquals(scheduleId),
                 CompanionPostSpecifications.hasActivity(CompanionActivity.CONCERT),
                 visibleToViewer(userId, viewerGender),
                 CompanionPostSpecifications.authorGenderEquals(gender),
                 CompanionPostSpecifications.ageGroupIn(ageGroups));
 
         List<CompanionPost> filtered = companionPostRepository.findAll(spec);
-        return paginate(userId, filtered, matchComparator(userId, findMyPost(userId, concertId, watchDay), filtered), pageable);
+        return paginate(userId, filtered, matchComparator(userId, findMyPost(userId, concertId, scheduleId), filtered), pageable);
     }
 
     @Override
-    public PageResponseDto<CompanionResponseDto> getNotWatchingCompanions(Long userId, Long concertId, WatchDay watchDay,
+    public PageResponseDto<CompanionResponseDto> getNotWatchingCompanions(Long userId, Long concertId, Long scheduleId,
                                                                            Gender gender, List<AgeGroup> ageGroups, Pageable pageable) {
         Gender viewerGender = userRepository.findById(userId)
                 .orElseThrow(() -> new BusinessException(ErrorCode.USER_NOT_FOUND))
@@ -143,18 +154,18 @@ public class CompanionServiceImpl implements CompanionService {
 
         Specification<CompanionPost> spec = Specification.allOf(
                 CompanionPostSpecifications.concertIdEquals(concertId),
-                CompanionPostSpecifications.watchDayEquals(watchDay),
+                CompanionPostSpecifications.scheduleIdEquals(scheduleId),
                 CompanionPostSpecifications.doesNotHaveActivity(CompanionActivity.CONCERT),
                 visibleToViewer(userId, viewerGender),
                 CompanionPostSpecifications.authorGenderEquals(gender),
                 CompanionPostSpecifications.ageGroupIn(ageGroups));
 
         List<CompanionPost> filtered = companionPostRepository.findAll(spec);
-        return paginate(userId, filtered, matchComparator(userId, findMyPost(userId, concertId, watchDay), filtered), pageable);
+        return paginate(userId, filtered, matchComparator(userId, findMyPost(userId, concertId, scheduleId), filtered), pageable);
     }
 
     @Override
-    public PageResponseDto<CompanionResponseDto> getAllCompanions(Long userId, Long concertId, WatchDay watchDay,
+    public PageResponseDto<CompanionResponseDto> getAllCompanions(Long userId, Long concertId, Long scheduleId,
                                                                     Gender gender, List<AgeGroup> ageGroups, Pageable pageable) {
         Gender viewerGender = userRepository.findById(userId)
                 .orElseThrow(() -> new BusinessException(ErrorCode.USER_NOT_FOUND))
@@ -163,17 +174,19 @@ public class CompanionServiceImpl implements CompanionService {
         // v2 동행 풀 목록: 작성자는 모두 공연을 보므로 공연 관람(CONCERT) 여부로 나누지 않는다
         Specification<CompanionPost> spec = Specification.allOf(
                 CompanionPostSpecifications.concertIdEquals(concertId),
-                CompanionPostSpecifications.watchDayEquals(watchDay),
+                CompanionPostSpecifications.scheduleIdEquals(scheduleId),
                 visibleToViewer(userId, viewerGender),
                 CompanionPostSpecifications.authorGenderEquals(gender),
                 CompanionPostSpecifications.ageGroupIn(ageGroups));
 
         List<CompanionPost> filtered = companionPostRepository.findAll(spec);
-        return paginate(userId, filtered, matchComparator(userId, findMyPost(userId, concertId, watchDay), filtered), pageable);
+        return paginate(userId, filtered, matchComparator(userId, findMyPost(userId, concertId, scheduleId), filtered), pageable);
     }
 
-    private CompanionPost findMyPost(Long userId, Long concertId, WatchDay watchDay) {
-        return companionPostRepository.findByUser_IdAndConcert_IdAndWatchDay(userId, concertId, watchDay).orElse(null);
+    private CompanionPost findMyPost(Long userId, Long concertId, Long scheduleId) {
+        return companionPostRepository.findByUser_IdAndSchedule_Id(userId, scheduleId)
+                .filter(post -> post.getConcert().getId().equals(concertId))
+                .orElse(null);
     }
 
     // 조회자가 대상 프로필을 볼 수 있는지를 결정하는 공통 신원 기반 필터 (매칭 목록 전용 - 본인 글은 매칭 상대가 아니므로 제외)
@@ -357,7 +370,7 @@ public class CompanionServiceImpl implements CompanionService {
 
     @Override
     @Transactional
-    public CompanionResponseDto updateCompanion(Long userId, Long companionId, CompanionRequestDto requestDto) {
+    public CompanionResponseDto updateCompanion(Long userId, Long companionId, CompanionUpdateRequestDto requestDto) {
         CompanionPost post = companionPostRepository.findById(companionId)
                 .orElseThrow(() -> new BusinessException(ErrorCode.COMPANION_POST_NOT_FOUND));
 
@@ -404,9 +417,8 @@ public class CompanionServiceImpl implements CompanionService {
     }
 
     @Override
-    public CompanionResponseDto getMyCompanion(Long userId, Long concertId, WatchDay watchDay) {
-        CompanionPost post = companionPostRepository.findByUser_IdAndConcert_IdAndWatchDay(userId, concertId, watchDay)
-                .orElse(null);
+    public CompanionResponseDto getMyCompanion(Long userId, Long concertId, Long scheduleId) {
+        CompanionPost post = findMyPost(userId, concertId, scheduleId);
 
         // 프로필 미등록은 에러가 아니라 정상 상태(목록 조회 화면에서 흔히 조회됨) - null 반환
         if (post == null || post.isExpired(LocalDateTime.now(ZONE_KST))) {
@@ -438,7 +450,6 @@ public class CompanionServiceImpl implements CompanionService {
         User user = userRepository.findById(userId)
                 .orElseThrow(() -> new BusinessException(ErrorCode.USER_NOT_FOUND));
 
-        return companionPostRepository.existsByUserAndConcert_IdAndWatchDay(
-                user, target.getConcert().getId(), target.getWatchDay());
+        return companionPostRepository.existsByUserAndSchedule_Id(user, target.getSchedule().getId());
     }
 }

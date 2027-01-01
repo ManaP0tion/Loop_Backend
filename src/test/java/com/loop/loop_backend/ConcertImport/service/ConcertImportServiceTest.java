@@ -2,7 +2,7 @@ package com.loop.loop_backend.ConcertImport.service;
 
 import com.loop.loop_backend.Concert.domain.Concert;
 import com.loop.loop_backend.Concert.domain.ConcertCategory;
-import com.loop.loop_backend.Concert.domain.ConcertShowtime;
+import com.loop.loop_backend.Concert.domain.ConcertSchedule;
 import com.loop.loop_backend.Concert.domain.TicketVendorInfo;
 import com.loop.loop_backend.Concert.domain.ticket.ConcertGeneralSale;
 import com.loop.loop_backend.Concert.repository.ConcertRepository;
@@ -201,11 +201,27 @@ class ConcertImportServiceTest {
     void KOPIS_공연_시간_안내로_DAY별_시각이_채워진다() {
         givenKopisDetail("토요일(17:00), 일요일(16:00)", List.of());
 
-        assertThat(approveAndGetSavedConcert().getShowtimes())
-                .extracting(ConcertShowtime::getDate, ConcertShowtime::getStartTime)
+        assertThat(approveAndGetSavedConcert().getSchedules())
+                .extracting(ConcertSchedule::getDate, ConcertSchedule::getStartTime)
                 .containsExactly(
                         tuple(LocalDate.of(2026, 9, 19), LocalTime.of(17, 0)),
                         tuple(LocalDate.of(2026, 9, 20), LocalTime.of(16, 0)));
+    }
+
+    @Test
+    void KOPIS_기간의_모든_날짜가_일정이_되고_시간_안내에_없는_날은_시각만_비며_시작일_종료일은_첫날_마지막날이다() {
+        // 어드민 등록과 같은 규칙: 날짜마다 일정 하나, 날짜순, 시각 미정은 null, 시작일·종료일은 일정에서 정해진다
+        givenKopisDetail("토요일(17:00)", List.of());   // 9/19(토)만 안내, 9/20(일)은 안내 없음
+
+        Concert concert = approveAndGetSavedConcert();
+
+        assertThat(concert.getSchedules())
+                .extracting(ConcertSchedule::getDate, ConcertSchedule::getStartTime)
+                .containsExactly(
+                        tuple(LocalDate.of(2026, 9, 19), LocalTime.of(17, 0)),
+                        tuple(LocalDate.of(2026, 9, 20), null));
+        assertThat(concert.getStartDate()).isEqualTo(LocalDate.of(2026, 9, 19));
+        assertThat(concert.getEndDate()).isEqualTo(LocalDate.of(2026, 9, 20));
     }
 
     // ---------- KOPIS 조회 실패 ----------
@@ -222,7 +238,7 @@ class ConcertImportServiceTest {
         assertThat(concert.getVenueAddress()).isNull();
         assertThat(concert.getLinkedVenue()).isNull();
         // 공연 시간 안내가 없으니 DAY는 있되 시각은 모두 미정
-        assertThat(concert.getShowtimes()).extracting(ConcertShowtime::getStartTime).containsOnlyNulls();
+        assertThat(concert.getSchedules()).extracting(ConcertSchedule::getStartTime).containsOnlyNulls();
         verify(generalSaleRepository, never()).save(any());
         assertThat(pendingImport.getStatus()).isEqualTo(ImportStatus.APPROVED);
     }

@@ -13,6 +13,7 @@ import com.loop.loop_backend.Setlist.domain.SetlistType;
 import com.loop.loop_backend.Setlist.repository.SetlistRepository;
 import com.loop.loop_backend.Song.Repository.SongRepository;
 import com.loop.loop_backend.Song.domain.Song;
+import com.loop.loop_backend.support.ConcertFixtures;
 import jakarta.persistence.EntityManager;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -70,20 +71,19 @@ class ActualSetlistReminderServiceTest {
 
     private Performance solo(String title, String artistName, LocalDate start, LocalDate end, boolean published) {
         Artist artist = artist(artistName);
-        Concert concert = concertRepository.save(Concert.builder()
-                .title(title).category(ConcertCategory.STAGE).artist(artist).published(published)
-                .startDate(start).endDate(end).build());
+        Concert concert = concertRepository.save(ConcertFixtures.period(Concert.builder()
+                .title(title).category(ConcertCategory.STAGE).artist(artist).published(published).build(), start, end));
         return performanceRepository.save(Performance.solo(concert, artist));
     }
 
     private Concert festival(String title, LocalDate start, LocalDate end) {
-        return concertRepository.save(Concert.builder()
-                .title(title).category(ConcertCategory.FESTIVAL).published(true)
-                .startDate(start).endDate(end).build());
+        return concertRepository.save(ConcertFixtures.period(Concert.builder()
+                .title(title).category(ConcertCategory.FESTIVAL).published(true).build(), start, end));
     }
 
     private Performance lineup(Concert festival, String artistName, int order, boolean headliner) {
-        Performance p = Performance.builder().concert(festival).artist(artist(artistName)).day(1).displayOrder(order).build();
+        Performance p = Performance.builder().concert(festival).artist(artist(artistName))
+                .schedule(ConcertFixtures.day(festival, 1)).displayOrder(order).build();
         p.changeHeadliner(headliner);
         return performanceRepository.save(p);
     }

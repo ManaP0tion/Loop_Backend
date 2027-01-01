@@ -27,7 +27,9 @@ public class LineupController {
     @GetMapping
     @Operation(summary = "페스티벌 라인업 조회",
             description = "DAY 목록과 라인업 전체를 한 번에 내려준다. 전체 탭은 artists 순서 그대로(아티스트당 한 번), " +
-                    "DAY 탭은 각 항목의 days에 그 DAY가 있는 것만 프론트에서 거른다. 헤드라이너는 출연한 모든 DAY에서 헤드라이너다.\n\n" +
+                    "DAY 탭은 각 항목의 scheduleIds에 그 DAY의 scheduleId가 있는 것만 프론트에서 거른다(days의 DAY 번호로 걸러도 같다). " +
+                    "헤드라이너는 출연한 모든 날에서 헤드라이너다.\n\n" +
+                    "- days는 공연 일정(scheduleId·DAY·날짜, 날짜순). 이어지지 않은 날짜도 DAY 번호는 이어진다\n" +
                     "- days가 1개(하루 페스티벌)면 DAY 탭 없이 목록만\n" +
                     "- 헤드라이너 미리보기: artists에서 headliner=true를 순서대로 - 3팀 미만이면 숨김, 초과면 앞 3팀\n" +
                     "- 셋리 투표 칩: setlistVoteArtists를 그 순서대로(헤드라이너 먼저 → 노출 순서, 최대 3명). " +

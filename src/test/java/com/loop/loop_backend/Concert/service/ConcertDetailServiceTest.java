@@ -8,6 +8,7 @@ import com.loop.loop_backend.Artist.dto.ArtistProductDto;
 import com.loop.loop_backend.Artist.repository.ArtistRepository;
 import com.loop.loop_backend.CompanionPost.repository.CompanionPostRepository;
 import com.loop.loop_backend.CompanionPost.service.CompanionService;
+import com.loop.loop_backend.Concert.domain.ConcertSchedule;
 import com.loop.loop_backend.ConcertScrap.repository.ConcertScrapRepository;
 import com.loop.loop_backend.Concert.domain.Concert;
 import com.loop.loop_backend.Concert.domain.ConcertCategory;
@@ -36,6 +37,7 @@ import com.loop.loop_backend.Venue.domain.Venue;
 import com.loop.loop_backend.Venue.domain.VenueCapacity;
 import com.loop.loop_backend.common.exception.BusinessException;
 import com.loop.loop_backend.common.exception.ErrorCode;
+import com.loop.loop_backend.support.ConcertFixtures;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -50,7 +52,6 @@ import java.time.LocalDateTime;
 import java.time.LocalTime;
 import java.time.ZoneId;
 import java.time.format.TextStyle;
-import java.util.Arrays;
 import java.util.List;
 import java.util.Locale;
 import java.util.Optional;
@@ -72,7 +73,7 @@ import static org.mockito.Mockito.when;
 // - 상세 조회는 공연의 실제 상태와 다른 엔드포인트로 호출하면 404(CONCERT_NOT_FOUND)로 처리한다.
 // - 비공개 공연은 목록에 "오픈 예정"으로만 보이고 상세에는 들어올 수 없다(403 CONCERT_NOT_OPEN).
 // - 공연장: 공연장 관리의 공연장. 연결 전에 승인된 공연은 KOPIS 장소 정보로 채우고 링크는 없다.
-// - 공연 시각: 기간의 모든 DAY. 시각이 입력되지 않은 이전 공연은 KOPIS 공연 시간 안내로 채운다.
+// - 공연 시각: 공연 일정 그대로(날짜순, 이어지지 않은 날짜도 DAY가 이어진다). 예전 공연의 KOPIS 시각은 데이터 이관 때 일정에 채우고 여기서는 해석하지 않는다.
 // - 예매: 예매 일시가 정해진 선예매·일반예매만 일시 순으로 보인다.
 // - 숙소: 노출이 켜진 공연만 딥링크가 나간다.
 // - 관련 상품: 예정·지난 공연 상세 모두 관리자가 입력한 순서대로(상품명·종류·링크·이미지). 없으면 빈 목록.
@@ -106,14 +107,12 @@ class ConcertDetailServiceTest {
 
     // 공개 공연. 비공개 공연이 필요하면 givenPrivateConcert
     private Concert givenConcert(LocalDate startDate, LocalDate endDate, Artist artist) {
-        Concert concert = Concert.builder()
+        Concert concert = ConcertFixtures.period(Concert.builder()
                 .title("Vaundy ASIA ARENA TOUR")
                 .venue("인스파이어 엔터테인먼트 리조트")
                 .category(ConcertCategory.STAGE)
                 .artist(artist)
-                .startDate(startDate)
-                .endDate(endDate)
-                .build();
+                .build(), startDate, endDate);
         concert.changePublished(true, LocalDateTime.now());
         ReflectionTestUtils.setField(concert, "id", CONCERT_ID);
         when(concertRepository.findById(CONCERT_ID)).thenReturn(Optional.of(concert));
@@ -226,13 +225,13 @@ class ConcertDetailServiceTest {
     @Test
     void 목록_요약에서_비공개_공연은_오픈_예정이고_공개_공연은_아니다() {
         givenPrivateConcert(TODAY.plusDays(10), TODAY.plusDays(11));
-        assertThat(concertService.getConcertById(CONCERT_ID, null).isPreparing()).isTrue();
+        assertThat(concertService.getConcertById(CONCERT_ID, null).concert().isPreparing()).isTrue();
     }
 
     @Test
     void 목록_요약에서_공개_공연은_오픈_예정이_아니다() {
         givenConcert(TODAY.plusDays(10), TODAY.plusDays(11));
-        assertThat(concertService.getConcertById(CONCERT_ID, null).isPreparing()).isFalse();
+        assertThat(concertService.getConcertById(CONCERT_ID, null).concert().isPreparing()).isFalse();
     }
 
     // ---------- past-detail ----------
@@ -307,7 +306,8 @@ class ConcertDetailServiceTest {
     void 지난_공연_상세는_공연명_아티스트_공연장_날짜_공연_시각을_돌려준다() {
         Concert concert = givenConcert(TODAY.minusDays(30), TODAY.minusDays(29));
         concert.changeVenue(linkedVenue());
-        concert.replaceShowtimes(List.of(LocalTime.of(17, 0), LocalTime.of(16, 0)));
+        concert.replaceSchedules(List.of(new ConcertSchedule.Slot(TODAY.minusDays(30), LocalTime.of(17, 0)),
+                new ConcertSchedule.Slot(TODAY.minusDays(29), LocalTime.of(16, 0))));
 
         ConcertPastDetailDto dto = concertService.getPastDetail(CONCERT_ID, null);
 
@@ -335,9 +335,8 @@ class ConcertDetailServiceTest {
     @Test
     void 지난_공연_상세는_다가오는_J_POP_내한_공연_4건을_목록_형식으로_돌려준다() {
         givenConcert(TODAY.minusDays(30), TODAY.minusDays(29));
-        Concert upcoming = Concert.builder().title("YUURI LIVE").category(ConcertCategory.STAGE)
-                .artist(Artist.builder().name("優里").build())
-                .startDate(TODAY.plusDays(7)).endDate(TODAY.plusDays(7)).posterUrl("https://img.example/yuuri.jpg").build();
+        Concert upcoming = ConcertFixtures.period(Concert.builder().title("YUURI LIVE").category(ConcertCategory.STAGE)
+                .artist(Artist.builder().name("優里").build()).posterUrl("https://img.example/yuuri.jpg").build(), TODAY.plusDays(7), TODAY.plusDays(7));
         ReflectionTestUtils.setField(upcoming, "id", 99L);
         when(concertRepository.findPublishedUpcomingOrUndatedByCategories(
                 eq(List.of(ConcertCategory.STAGE)), any(), eq(PageRequest.of(0, 4))))
@@ -480,9 +479,10 @@ class ConcertDetailServiceTest {
     // ---------- upcoming-detail: DAY별 공연 시각 ----------
 
     @Test
-    void 공연_시각은_기간의_모든_DAY가_나오고_미정인_DAY는_시각이_비어_있다() {
+    void 공연_시각은_일정의_모든_DAY가_나오고_미정인_DAY는_시각이_비어_있다() {
         Concert concert = givenConcert(TODAY.plusDays(10), TODAY.plusDays(11));
-        concert.replaceShowtimes(Arrays.asList(LocalTime.of(18, 0), null));
+        concert.replaceSchedules(List.of(new ConcertSchedule.Slot(TODAY.plusDays(10), LocalTime.of(18, 0)),
+                new ConcertSchedule.Slot(TODAY.plusDays(11), null)));
 
         assertThat(concertService.getUpcomingDetail(CONCERT_ID, null).getShowtimes())
                 .extracting(ConcertShowtimeDto::day, ConcertShowtimeDto::date, ConcertShowtimeDto::startTime)
@@ -492,15 +492,34 @@ class ConcertDetailServiceTest {
     }
 
     @Test
-    void 공연_시각이_입력되지_않은_이전_공연은_KOPIS_공연_시간_안내로_채운다() {
-        LocalDate day1 = TODAY.plusDays(10);
-        LocalDate day2 = TODAY.plusDays(11);
-        Concert concert = givenConcert(day1, day2);
-        ReflectionTestUtils.setField(concert, "showtime", weekday(day1) + "(17:00), " + weekday(day2) + "(16:00)");
+    void 공연_일정마다_scheduleId가_나가고_공연_조회에도_같은_일정이_나간다() {
+        // 동행 화면은 공연 조회(GET /api/concerts/{id})의 일정으로 관람일(scheduleId)을 고른다
+        Concert concert = givenConcert(TODAY.plusDays(10), TODAY.plusDays(11));
+        ConcertFixtures.withScheduleIds(concert);
+
+        List<ConcertShowtimeDto> detail = concertService.getUpcomingDetail(CONCERT_ID, null).getShowtimes();
+        List<ConcertShowtimeDto> summary = concertService.getConcertById(CONCERT_ID, null).showtimes();
+
+        assertThat(detail).extracting(ConcertShowtimeDto::scheduleId, ConcertShowtimeDto::day).containsExactly(
+                org.assertj.core.groups.Tuple.tuple(ConcertFixtures.scheduleId(CONCERT_ID, 1), 1),
+                org.assertj.core.groups.Tuple.tuple(ConcertFixtures.scheduleId(CONCERT_ID, 2), 2));
+        assertThat(summary).isEqualTo(detail);
+    }
+
+    @Test
+    void 이어지지_않은_공연의_시각은_일정_날짜_그대로_날짜순이고_DAY가_이어진다() {
+        // 12일 뒤, 10일 뒤(18:00), 20일 뒤 - 사이의 빈 날은 DAY가 아니다
+        Concert concert = givenConcert(TODAY.plusDays(10), TODAY.plusDays(10));
+        concert.replaceSchedules(List.of(new ConcertSchedule.Slot(TODAY.plusDays(12), null),
+                new ConcertSchedule.Slot(TODAY.plusDays(10), LocalTime.of(18, 0)),
+                new ConcertSchedule.Slot(TODAY.plusDays(20), null)));
 
         assertThat(concertService.getUpcomingDetail(CONCERT_ID, null).getShowtimes())
-                .extracting(ConcertShowtimeDto::startTime)
-                .containsExactly(LocalTime.of(17, 0), LocalTime.of(16, 0));
+                .extracting(ConcertShowtimeDto::day, ConcertShowtimeDto::date, ConcertShowtimeDto::startTime)
+                .containsExactly(
+                        org.assertj.core.groups.Tuple.tuple(1, TODAY.plusDays(10), LocalTime.of(18, 0)),
+                        org.assertj.core.groups.Tuple.tuple(2, TODAY.plusDays(12), null),
+                        org.assertj.core.groups.Tuple.tuple(3, TODAY.plusDays(20), null));
     }
 
     @Test
@@ -509,7 +528,7 @@ class ConcertDetailServiceTest {
         LocalDate day2 = TODAY.plusDays(11);
         Concert concert = givenConcert(day1, day2);
         ReflectionTestUtils.setField(concert, "showtime", weekday(day1) + "(17:00), " + weekday(day2) + "(16:00)");
-        concert.replaceShowtimes(Arrays.asList(null, null));
+        concert.replaceSchedules(List.of(new ConcertSchedule.Slot(day1, null), new ConcertSchedule.Slot(day2, null)));
 
         assertThat(concertService.getUpcomingDetail(CONCERT_ID, null).getShowtimes())
                 .extracting(ConcertShowtimeDto::startTime)

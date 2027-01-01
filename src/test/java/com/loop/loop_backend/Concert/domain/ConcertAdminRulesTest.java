@@ -17,8 +17,9 @@ import static org.assertj.core.groups.Tuple.tuple;
 
 // 공연 관리자 수정 규칙(AD-01):
 // - 새로 고를 수 있는 유형은 내한·페스티벌뿐. 페스티벌로 바꾸면 아티스트·예상 곡 수를 비운다. 페스티벌에는 둘 다 둘 수 없다.
-// - 시작일은 종료일보다 늦을 수 없다. 기간을 바꾸면 새 기간 밖 날짜의 공연 시각은 지운다.
-// - 공연 시각은 DAY 순서대로 받고 개수는 공연 일수와 같아야 한다. 기간이 없으면 받을 수 없다.
+// - 공연 일정은 날짜별로 받고, 받은 순서와 상관없이 바로 날짜순이 된다(저장·재조회 전에도). 같은 날짜가 두 번이거나 날짜가 비면 거절.
+// - 시작일·종료일은 일정의 첫날·마지막 날로 일정과 함께 바뀐다. 일정이 없으면 둘 다 비어 있다.
+// - 일정 목록은 밖에서 직접 고칠 수 없다(replaceSchedules로만 바뀐다).
 // - 예상 곡 수는 1 이상. 별칭은 공백·빈 값·중복을 정리한다. (숙소 노출 규칙은 공연장 - VenueLodgingRulesTest)
 // - 비공개는 빈 칸이 있어도 저장된다. 공개 상태면 필수값(유형·공연명·포스터·기간·공연장, 내한이면 아티스트)이 있어야 한다.
 // - 비공개 → 공개로 바뀌는 순간을 기록한다(이미 공개인 공연을 다시 공개로 저장해도 바뀌지 않는다).
@@ -31,15 +32,15 @@ class ConcertAdminRulesTest {
     }
 
     private static Concert publishableJpopConcert() {
-        return Concert.builder()
+        Concert concert = Concert.builder()
                 .title("YUURI LIVE")
                 .category(ConcertCategory.STAGE)
                 .posterUrl("https://poster")
-                .startDate(LocalDate.of(2026, 12, 5))
-                .endDate(LocalDate.of(2026, 12, 6))
                 .linkedVenue(Venue.builder().name("인스파이어 아레나").address("인천광역시 중구").build())
                 .artist(Artist.builder().name("Yuuri").nationality(Nationality.JP).build())
                 .build();
+        concert.replaceSchedules(List.of(slot(DEC_5, null), slot(DEC_6, null)));
+        return concert;
     }
 
     private static void assertRejected(Runnable action) {
@@ -71,50 +72,77 @@ class ConcertAdminRulesTest {
         assertRejected(() -> festival.changeArtist(Artist.builder().name("Yuuri").build()));
     }
 
-    // ---------- 기간과 공연 시각 ----------
+    // ---------- 공연 일정 ----------
 
-    @Test
-    void 시작일이_종료일보다_늦을_수_없다() {
-        assertRejected(() -> jpopConcert().changePeriod(LocalDate.of(2026, 12, 6), LocalDate.of(2026, 12, 5)));
+    private static final LocalDate DEC_5 = LocalDate.of(2026, 12, 5);
+    private static final LocalDate DEC_6 = LocalDate.of(2026, 12, 6);
+    private static final LocalDate DEC_12 = LocalDate.of(2026, 12, 12);
+
+    private static ConcertSchedule.Slot slot(LocalDate date, LocalTime startTime) {
+        return new ConcertSchedule.Slot(date, startTime);
     }
 
     @Test
-    void 공연_시각은_DAY_순서대로_시작일부터_하루씩_날짜가_붙는다() {
+    void 받은_순서와_상관없이_저장_전에도_일정이_날짜순이고_시작일_종료일이_첫날_마지막날이다() {
         Concert concert = jpopConcert();
-        concert.changePeriod(LocalDate.of(2026, 12, 5), LocalDate.of(2026, 12, 6));
 
-        concert.replaceShowtimes(Arrays.asList(LocalTime.of(18, 0), null));
+        concert.replaceSchedules(List.of(slot(DEC_12, null), slot(DEC_5, LocalTime.of(18, 0)), slot(DEC_6, null)));
 
-        assertThat(concert.getShowtimes()).extracting(ConcertShowtime::getDate, ConcertShowtime::getStartTime)
+        assertThat(concert.getSchedules()).extracting(ConcertSchedule::getDate, ConcertSchedule::getStartTime)
                 .containsExactly(
-                        tuple(LocalDate.of(2026, 12, 5), LocalTime.of(18, 0)),
-                        tuple(LocalDate.of(2026, 12, 6), null));
+                        tuple(DEC_5, LocalTime.of(18, 0)),
+                        tuple(DEC_6, null),
+                        tuple(DEC_12, null));
+        assertThat(concert.getStartDate()).isEqualTo(DEC_5);
+        assertThat(concert.getEndDate()).isEqualTo(DEC_12);
     }
 
     @Test
-    void 공연_시각_개수가_공연_일수와_다르면_거절한다() {
+    void 일정을_바꾸면_저장_전에도_새_날짜가_순서에_맞게_들어가고_시작일_종료일이_바로_바뀐다() {
         Concert concert = jpopConcert();
-        concert.changePeriod(LocalDate.of(2026, 12, 5), LocalDate.of(2026, 12, 6));
+        concert.replaceSchedules(List.of(slot(DEC_5, null), slot(DEC_12, null)));
 
-        assertRejected(() -> concert.replaceShowtimes(List.of(LocalTime.of(18, 0))));
-        assertRejected(() -> concert.replaceShowtimes(Arrays.asList(LocalTime.of(18, 0), null, null)));
+        concert.replaceSchedules(List.of(slot(DEC_12, null), slot(DEC_6, null)));
+
+        assertThat(concert.getSchedules()).extracting(ConcertSchedule::getDate).containsExactly(DEC_6, DEC_12);
+        assertThat(concert.getStartDate()).isEqualTo(DEC_6);
+        assertThat(concert.getEndDate()).isEqualTo(DEC_12);
     }
 
     @Test
-    void 기간이_없으면_공연_시각을_받을_수_없다() {
-        assertRejected(() -> jpopConcert().replaceShowtimes(List.of(LocalTime.of(18, 0))));
-    }
-
-    @Test
-    void 기간을_바꾸면_새_기간_밖의_공연_시각만_지워지고_같은_날짜의_시각은_남는다() {
+    void 일정을_비우면_날짜_미정이_된다() {
         Concert concert = jpopConcert();
-        concert.changePeriod(LocalDate.of(2026, 12, 5), LocalDate.of(2026, 12, 6));
-        concert.replaceShowtimes(List.of(LocalTime.of(18, 0), LocalTime.of(17, 0)));
+        concert.replaceSchedules(List.of(slot(DEC_5, null)));
 
-        concert.changePeriod(LocalDate.of(2026, 12, 6), LocalDate.of(2026, 12, 7));
+        concert.replaceSchedules(List.of());
 
-        assertThat(concert.getShowtimes()).extracting(ConcertShowtime::getDate).containsExactly(LocalDate.of(2026, 12, 6));
-        assertThat(concert.getShowtimes().get(0).getStartTime()).isEqualTo(LocalTime.of(17, 0));
+        assertThat(concert.getSchedules()).isEmpty();
+        assertThat(concert.getStartDate()).isNull();
+        assertThat(concert.getEndDate()).isNull();
+    }
+
+    @Test
+    void 같은_날짜가_두_번이거나_날짜가_비면_거절하고_일정은_그대로다() {
+        Concert concert = jpopConcert();
+        concert.replaceSchedules(List.of(slot(DEC_5, LocalTime.of(18, 0))));
+
+        assertRejected(() -> concert.replaceSchedules(List.of(slot(DEC_6, null), slot(DEC_6, LocalTime.of(17, 0)))));
+        assertRejected(() -> concert.replaceSchedules(List.of(slot(null, LocalTime.of(17, 0)))));
+        assertRejected(() -> concert.replaceSchedules(Arrays.asList(slot(DEC_6, null), null)));
+        assertRejected(() -> concert.replaceSchedules(null));
+
+        assertThat(concert.getSchedules()).extracting(ConcertSchedule::getDate, ConcertSchedule::getStartTime)
+                .containsExactly(tuple(DEC_5, LocalTime.of(18, 0)));
+        assertThat(concert.getStartDate()).isEqualTo(DEC_5);
+    }
+
+    @Test
+    void 일정_목록은_밖에서_직접_고칠_수_없다() {
+        Concert concert = jpopConcert();
+        concert.replaceSchedules(List.of(slot(DEC_5, null)));
+
+        assertThatThrownBy(() -> concert.getSchedules().clear()).isInstanceOf(UnsupportedOperationException.class);
+        assertThat(concert.getSchedules()).hasSize(1);
     }
 
     // ---------- 목록 정리 ----------
@@ -150,7 +178,7 @@ class ConcertAdminRulesTest {
         assertRejected(noVenue::validateState);
 
         Concert noPeriod = publishableJpopConcert();
-        noPeriod.changePeriod(null, null);
+        noPeriod.replaceSchedules(List.of());
         noPeriod.changePublished(true, NOW);
         assertRejected(noPeriod::validateState);
 

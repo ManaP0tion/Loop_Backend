@@ -13,7 +13,7 @@ import java.util.List;
 @Schema(description = "페스티벌 라인업. 라인업이 아직 없거나 페스티벌이 아니면 artists가 빈 목록")
 public record LineupResponse(
 
-        @Schema(description = "공연 기간의 DAY 목록(순서대로). 1개면 DAY 탭 없이 목록만 보여준다. 기간이 없거나 페스티벌이 아니면 빈 목록",
+        @Schema(description = "공연 일정의 DAY 목록(날짜순). 1개면 DAY 탭 없이 목록만 보여준다. 날짜 미정이거나 페스티벌이 아니면 빈 목록",
                 requiredMode = Schema.RequiredMode.REQUIRED)
         List<Day> days,
 
@@ -43,9 +43,12 @@ public record LineupResponse(
         }
     }
 
-    @Schema(description = "DAY")
+    @Schema(description = "DAY(공연 일정 하나)")
     public record Day(
-            @Schema(description = "DAY 번호(1부터)", example = "1", requiredMode = Schema.RequiredMode.REQUIRED) int day,
+            @Schema(description = "공연 일정 id. 라인업 항목의 scheduleIds와 같은 값이다", example = "101",
+                    requiredMode = Schema.RequiredMode.REQUIRED) Long scheduleId,
+            @Schema(description = "DAY 번호(1부터, 날짜순). 이어지지 않은 날짜도 번호는 이어진다", example = "1",
+                    requiredMode = Schema.RequiredMode.REQUIRED) int day,
             @Schema(description = "날짜", example = "2026-11-20", requiredMode = Schema.RequiredMode.REQUIRED) LocalDate date) {
     }
 }
