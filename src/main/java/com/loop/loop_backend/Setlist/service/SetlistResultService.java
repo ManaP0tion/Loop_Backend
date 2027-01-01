@@ -56,9 +56,8 @@ public class SetlistResultService {
             return SetlistResultResponse.waiting(participants);
         }
 
-        // 분모 = 실제 곡 수(중복 연주 1회)
+        // 실제로 연주된 곡(중복 연주 1회)
         Set<Long> actual = actualSongs.stream().map(SetlistSong::songId).collect(Collectors.toCollection(LinkedHashSet::new));
-        int total = actual.size();
 
         List<SongVoteCount> counts = voteRepository.countVotesBySongIncludingDeleted(performanceId);
         Map<Long, Long> votesBySong = counts.stream()
@@ -70,17 +69,17 @@ public class SetlistResultService {
                 .collect(Collectors.groupingBy(VoteSongRow::voteId,
                         Collectors.mapping(VoteSongRow::songId, Collectors.toSet())));
         Set<Long> mine = userId == null ? null : voteRepository.findByPerformanceIdAndUserId(performanceId, userId)
-                .map(v -> songsByVote.getOrDefault(v.getId(), Set.of()))
+                .map(v -> songsByVote.get(v.getId()))
                 .orElse(null);
 
-        HitRate overall = HitRate.of(countHits(fanTop, actual), total);
+        HitRate overall = rate(fanTop, actual);
         Integer average = songsByVote.isEmpty() ? null : (int) Math.round(songsByVote.values().stream()
-                .mapToDouble(picks -> countHits(picks, actual) * 100.0 / total)
+                .mapToDouble(picks -> countHits(picks, actual) * 100.0 / picks.size())
                 .average().orElseThrow());
-        HitRate myRate = mine == null ? null : HitRate.of(countHits(mine, actual), total);
-        // 상위 n% = (나보다 많이 맞힌 투표자 수 + 1) ÷ 참여자 수, 올림. 동점은 같은 순위
+        HitRate myRate = mine == null ? null : rate(mine, actual);
+        // 상위 n% = (나보다 적중률이 높은 투표자 수 + 1) ÷ 참여자 수, 올림. 동점은 같은 순위
         Integer myTopPercent = myRate == null ? null : (int) Math.ceil(100.0 * (1 + songsByVote.values().stream()
-                .filter(picks -> countHits(picks, actual) > myRate.hitCount()).count()) / participants);
+                .filter(picks -> rate(picks, actual).isHigherThan(myRate)).count()) / participants);
         Set<Long> myPicks = mine == null ? Set.of() : mine;
 
         List<ResultSong> songs = new ArrayList<>();
@@ -101,8 +100,8 @@ public class SetlistResultService {
     }
 
     /**
-     * 공연 단위 내 적중률: 투표한 출연 정보들의 적중 곡 수 합 ÷ 실제 곡 수 합(예: 8/12 + 7/13 → 15/25).
-     * 실제 셋리스트가 없는 출연 정보는 뺀다. 상위 n%는 result와 같은 식이되 적중률로 비교한다 - 유저마다 분모가 달라서.
+     * 공연 단위 내 적중률: 투표한 출연 정보들의 적중 곡 수 합 ÷ 투표한 곡 수 합(예: 4/5 + 1/3 → 5/8).
+     * 실제 셋리스트가 없는 출연 정보는 뺀다. 상위 n%는 result와 같은 식이다.
      * 공연이 없거나 셋리스트 대상 출연 정보가 없으면 대기(ready=false).
      */
     @Transactional(readOnly = true)
@@ -137,18 +136,20 @@ public class SetlistResultService {
             for (Map.Entry<Long, Set<Long>> e : picks.entrySet()) {
                 Set<Long> actual = actualByPerformance.get(e.getKey());
                 hits += countHits(e.getValue(), actual);
-                total += actual.size();
+                total += e.getValue().size();
             }
             rates.put(user, HitRate.of(hits, total));
         });
 
         HitRate mine = userId == null ? null : rates.get(userId);
         if (mine == null) return new ConcertSetlistResultResponse(true, null, null);
-        // 적중률 비교는 교차곱으로(반올림한 percent로 비교하면 근소한 차이가 동점이 된다)
-        long higher = rates.values().stream()
-                .filter(r -> (long) r.hitCount() * mine.totalCount() > (long) mine.hitCount() * r.totalCount())
-                .count();
+        long higher = rates.values().stream().filter(r -> r.isHigherThan(mine)).count();
         return new ConcertSetlistResultResponse(true, mine, (int) Math.ceil(100.0 * (1 + higher) / rates.size()));
+    }
+
+    /** 분모 = 고른 곡 수. */
+    private static HitRate rate(Set<Long> picks, Set<Long> actual) {
+        return HitRate.of(countHits(picks, actual), picks.size());
     }
 
     private static int countHits(Set<Long> picks, Set<Long> actual) {

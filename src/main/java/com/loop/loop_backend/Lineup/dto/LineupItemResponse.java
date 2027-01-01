@@ -23,7 +23,7 @@ public record LineupItemResponse(
         @Schema(description = "셋리 투표 대상 여부. 헤드라이너는 항상 true, 아니면 관리자가 셋리 투표를 켰을 때 true. " +
                 "true면 셋리스트·투표 API를 이 lineupId로 쓸 수 있다", requiredMode = Schema.RequiredMode.REQUIRED) boolean setlistVoteEnabled,
         @Schema(description = "전체 탭 노출 순서", requiredMode = Schema.RequiredMode.REQUIRED) int displayOrder,
-        @Schema(description = "예상 곡 수(셋리 투표 대상의 셋리스트 기준). 미입력이면 null - 셋리스트에서 20곡으로 처리",
+        @Schema(description = "예상 곡 수(셋리 투표 대상의 셋리스트 기준). 미입력이면 null - 셋리스트에서 5곡으로 처리",
                 types = {"integer", "null"}) Integer expectedSongCount
 ) {
     public static LineupItemResponse from(Performance lineup) {

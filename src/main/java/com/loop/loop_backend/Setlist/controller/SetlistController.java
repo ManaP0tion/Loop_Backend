@@ -42,8 +42,8 @@ public class SetlistController {
     @GetMapping("/performances/{performanceId}/setlist/result")
     @Operation(summary = "예상 셋리스트 결과(공연 후)",
             description = "적중률 + 실제 셋리스트 + 예상했지만 나오지 않은 곡. 실제 셋리스트를 고치면 다음 조회부터 재산출된 값.\n\n" +
-                    "- 적중률 = 맞힌 곡 수 ÷ 실제 셋리스트 곡 수(중복 연주 1회, 순서·앵코르 무시)\n" +
-                    "- overall(팬 적중률) = 득표 상위 n곡 기준, averagePercent = 투표자 개인 적중률 평균\n" +
+                    "- 적중률 = 맞힌 곡 수 ÷ 투표한 곡 수(중복 연주 1회, 순서·앵코르 무시, 정수 반올림)\n" +
+                    "- overall(팬 적중률) = 득표 상위 n곡 중 실제로 나온 곡의 비율, averagePercent = 투표자 개인 적중률 평균\n" +
                     "- mine = 로그인 + 투표한 유저만. 없으면 null → 팬 적중률·참여자 수로 대체\n" +
                     "- myTopPercent = 내 적중률 상위 n%(동점은 같은 순위). mine이 null이면 null\n" +
                     "- songs: fanPredicted(배경) · mine(체크) · unexpected(아무도 예상하지 못한 곡)\n" +
@@ -65,7 +65,7 @@ public class SetlistController {
     @GetMapping("/setlist/result")
     @Operation(summary = "내 예상 셋리스트 적중률(공연 단위)",
             description = "페스티벌은 셋리 투표 대상 여러 팀을 합산한다. 단독 공연은 출연 정보 단위 결과의 mine·myTopPercent와 같다.\n\n" +
-                    "- 적중률 = 적중 곡 수 합 ÷ 실제 곡 수 합(예: 8/12 + 7/13 → 15/25)\n" +
+                    "- 적중률 = 적중 곡 수 합 ÷ 투표한 곡 수 합(예: 4/5 + 1/3 → 5/8)\n" +
                     "- 내가 투표했고 실제 셋리스트가 저장된 아티스트만 센다\n" +
                     "- myTopPercent = 합산 적중률 상위 n%(동점은 같은 순위). 참여자 = 위 기준으로 적중률이 있는 유저\n" +
                     "- 실제 셋리스트가 하나도 없으면 ready=false, 비로그인·미투표면 mine·myTopPercent null\n\n" +
