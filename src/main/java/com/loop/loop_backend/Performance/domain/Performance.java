@@ -72,15 +72,16 @@ public class Performance {
     @Column(name = "display_order", nullable = false)
     private int displayOrder;
 
-    /** 내한(단독) 공연 출연 정보를 만들 때 넣는 예상 곡 수. 관리자가 값을 주면 그 값으로 바뀐다. */
-    public static final int DEFAULT_SOLO_SONG_COUNT = 25;
-    /** 페스티벌 라인업 항목이 셋리 투표 대상이 될 때(헤드라이너 지정·셋리 투표 켜기) 비어 있으면 넣는 예상 곡 수. */
-    public static final int DEFAULT_HEADLINER_SONG_COUNT = 20;
+    /**
+     * 예상 곡 수 기본값. 내한(단독)은 출연 정보를 만들 때, 페스티벌은 셋리 투표 대상이 될 때(헤드라이너 지정·셋리 투표 켜기)
+     * 비어 있으면 넣는다. 관리자가 값을 주면 그 값으로 바뀐다.
+     */
+    public static final int DEFAULT_SONG_COUNT = 5;
 
     /**
      * 예상 곡 수(n). 셋리스트 운영 기준(최대 선택 곡 수, 하이라이트 개수, 적중률 상위 n곡).
      * 만들 때(단독)·셋리 투표 대상이 될 때(페스티벌) 기본값을 저장해 어드민 화면과 실제 동작이 같게 한다.
-     * null은 이 규칙 전에 만든 출연 정보나 관리자가 비운 값 - 셋리스트는 안전망 기본값(SetlistRules)을 쓴다.
+     * null은 이 규칙 전에 만든 출연 정보나 관리자가 비운 값 - 셋리스트는 같은 기본값을 쓴다(SetlistRules).
      */
     @Column(name = "expected_song_count")
     private Integer expectedSongCount;
@@ -108,7 +109,7 @@ public class Performance {
         p.days.add(1);
         p.headliner = true;
         p.displayOrder = 1;
-        p.expectedSongCount = DEFAULT_SOLO_SONG_COUNT;
+        p.expectedSongCount = DEFAULT_SONG_COUNT;
         return p;
     }
 
@@ -169,7 +170,7 @@ public class Performance {
 
     private void fillDefaultSongCount() {
         if (expectedSongCount == null) {
-            expectedSongCount = DEFAULT_HEADLINER_SONG_COUNT;
+            expectedSongCount = DEFAULT_SONG_COUNT;
         }
     }
 

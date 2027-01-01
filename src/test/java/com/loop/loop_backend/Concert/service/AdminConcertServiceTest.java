@@ -553,8 +553,8 @@ class AdminConcertServiceTest {
     }
 
     @Test
-    @DisplayName("예상 곡 수를 비워 두고 내한 공연을 만들면 25곡으로 저장되어 어드민 화면에도 보인다")
-    void create_WithoutExpectedCount_Saves25() {
+    @DisplayName("예상 곡 수를 비워 두고 내한 공연을 만들면 5곡으로 저장되어 어드민 화면에도 보인다")
+    void create_WithoutExpectedCount_Saves5() {
         // when
         AdminConcertDetailResponse created = service.create(new AdminConcertCreateRequest(
                 ConcertCategory.STAGE, "YUURI LIVE", null,
@@ -564,8 +564,8 @@ class AdminConcertServiceTest {
 
         // then
         Performance solo = performanceRepository.findFirstByConcertId(created.id()).orElseThrow();
-        assertThat(solo.getExpectedSongCount()).isEqualTo(25);
-        assertThat(created.expectedSongCount()).isEqualTo(25);
+        assertThat(solo.getExpectedSongCount()).isEqualTo(5);
+        assertThat(created.expectedSongCount()).isEqualTo(5);
     }
 
     @Test

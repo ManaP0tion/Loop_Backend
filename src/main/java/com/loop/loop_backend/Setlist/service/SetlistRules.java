@@ -26,12 +26,6 @@ final class SetlistRules {
     private SetlistRules() {
     }
 
-    /**
-     * 예상 곡 수가 비어 있는 출연 정보에 쓰는 안전망 n. 새 출연 정보는 만들 때 기본값이 저장되므로(Performance),
-     * 이 값은 그 규칙 전에 만든 공연과 관리자가 비운 출연 정보에만 쓰인다. 지난 공연 결과가 바뀌지 않게 20으로 둔다.
-     */
-    static final int DEFAULT_EXPECTED_SONG_COUNT = 20;
-
     /** 경로의 공연 소속 출연 정보. 공연이 없거나 다른 공연의 출연 정보면 404. */
     static Performance findPerformance(PerformanceRepository repository, Long concertId, Long performanceId) {
         return repository.findByIdAndConcertId(performanceId, concertId)
@@ -41,7 +35,7 @@ final class SetlistRules {
     /** 예상 곡 수 n(최대 선택 수·팬 예상 상위 n곡). 미입력이면 기본값. */
     static int expectedSongCount(Performance performance) {
         Integer n = performance.getExpectedSongCount();
-        return n != null ? n : DEFAULT_EXPECTED_SONG_COUNT;
+        return n != null ? n : Performance.DEFAULT_SONG_COUNT;
     }
 
     /** 단독 공연 투표 마감 = 첫날 공연 시작 시각보다 이만큼 앞(공연 직전 트래픽에 투표를 열어 두려고). */

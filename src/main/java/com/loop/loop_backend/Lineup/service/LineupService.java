@@ -200,7 +200,7 @@ public class LineupService {
         return currentList(concertId);
     }
 
-    /** 예상 곡 수(n). 셋리 투표 대상이 아니면 셋리스트를 운영하지 않으므로 400. null이면 비움(기본 20곡). */
+    /** 예상 곡 수(n). 셋리 투표 대상이 아니면 셋리스트를 운영하지 않으므로 400. null이면 비움(기본 5곡). */
     @Transactional
     public List<LineupItemResponse> changeExpectedSongCount(Long concertId, Long lineupId, Integer expectedSongCount) {
         Performance lineup = findLineup(concertId, lineupId);

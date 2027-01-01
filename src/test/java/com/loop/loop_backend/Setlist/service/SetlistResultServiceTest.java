@@ -41,7 +41,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.assertj.core.groups.Tuple.tuple;
 
 // 적중률 산출·공연 후 결과(NO.60~62, 68) 요구사항 - 출연 정보(Performance) 단위:
-// - 분모 = 실제 셋리스트 곡 수(같은 곡 중복 연주는 1회). 순서·앵코르 무시, 곡 단위 일치만.
+// - 분모 = 투표한 곡 수(팬 적중률은 득표 상위 n곡). 분자는 같은 곡 중복 연주를 1회로 센다. 순서·앵코르 무시, 곡 단위 일치만.
 // - 개인 = 내가 고른 곡 중 실제로 나온 곡, 전체 = 득표 상위 n곡 중 실제로 나온 곡, 평균 = 투표자 개인 적중률 평균.
 // - 등급 4구간 0–49 / 50–69 / 70–84 / 85–100.
 // - 실제 셋리스트: 팬 예상(상위 n) · 내 예상 · 아무도 예상하지 못한 곡(득표 0). 미출현 곡은 득표순.
@@ -114,7 +114,7 @@ class SetlistResultServiceTest {
     }
 
     // 득표: s1 2표(me·a), s3 2표(a·b), s2 1표(me) → 순위 s1, s3, s2 → 팬 예상(상위 2) = {s1, s3}
-    // 실제: s1, s4, s1(재연주), s2 → 분모 3({s1, s4, s2})
+    // 실제: s1, s4, s1(재연주), s2
     private void standardScenario() {
         vote(me, s1, s2);
         vote(a, s1, s3);
@@ -134,11 +134,33 @@ class SetlistResultServiceTest {
         // then
         assertThat(res.ready()).isTrue();
         assertThat(res.participantCount()).isEqualTo(3);
-        assertThat(res.overall()).isEqualTo(new HitRate(1, 3, 33, HitGrade.LOW));   // 팬 예상 {s1, s3} 중 s1
-        assertThat(res.mine()).isEqualTo(new HitRate(2, 3, 67, HitGrade.MID));      // {s1, s2} 둘 다
-        assertThat(res.averagePercent()).isEqualTo(33);                             // (66.7 + 33.3 + 0) / 3
+        assertThat(res.overall()).isEqualTo(new HitRate(1, 2, 50, HitGrade.MID));   // 팬 예상 {s1, s3} 중 s1
+        assertThat(res.mine()).isEqualTo(new HitRate(2, 2, 100, HitGrade.TOP));     // {s1, s2} 둘 다
+        assertThat(res.averagePercent()).isEqualTo(50);                             // (100 + 50 + 0) / 3
         assertThat(res.myTopPercent()).isEqualTo(34);                               // 3명 중 1위 → ceil(100/3)
         assertThat(result(a.getId()).myTopPercent()).isEqualTo(67);                 // 2위 → ceil(200/3)
+    }
+
+    @Test
+    @DisplayName("5곡 중 4곡이 연주되면 실제 셋리스트 곡 수와 관계없이 80%이고, 순위는 맞힌 곡 수가 아니라 적중률로 정한다")
+    void result_WhenVoteSizesDiffer_UsesVotedCountAndRanksByRate() {
+        // given - 실제 셋리스트 7곡
+        Song s5 = song("五曲目", 5);
+        Song s6 = song("六曲目", 6);
+        Song s7 = song("七曲目", 7);
+        Song missed = song("未発表", 8);
+        vote(me, s1, s2, s3, s4, missed);   // 4/5 = 80%
+        vote(a, s1);                        // 1/1 = 100%
+        actual(s1, s2, s3, s4, s5, s6, s7);
+
+        // when
+        SetlistResultResponse res = result(me.getId());
+
+        // then
+        assertThat(res.mine()).isEqualTo(new HitRate(4, 5, 80, HitGrade.HIGH));
+        assertThat(res.averagePercent()).isEqualTo(90);
+        assertThat(res.myTopPercent()).isEqualTo(100);              // 2명 중 2위
+        assertThat(result(a.getId()).myTopPercent()).isEqualTo(50); // 2명 중 1위
     }
 
     @Test
@@ -216,7 +238,7 @@ class SetlistResultServiceTest {
             SetlistResultResponse res = result(userId);
             assertThat(res.mine()).isNull();
             assertThat(res.myTopPercent()).isNull();
-            assertThat(res.overall().percent()).isEqualTo(33);
+            assertThat(res.overall().percent()).isEqualTo(50);
             assertThat(res.songs()).noneMatch(ResultSong::mine);
             assertThat(res.missedSongs()).noneMatch(MissedSong::mine);
         }
@@ -268,7 +290,7 @@ class SetlistResultServiceTest {
         SetlistResultResponse res = result(null);
 
         // then
-        assertThat(res.overall()).isEqualTo(new HitRate(0, 2, 0, HitGrade.LOW));
+        assertThat(res.overall()).isEqualTo(new HitRate(0, 0, 0, HitGrade.LOW));
         assertThat(res.averagePercent()).isNull();
         assertThat(res.songs()).allMatch(ResultSong::unexpected);
     }
@@ -296,7 +318,7 @@ class SetlistResultServiceTest {
         // then
         assertThat(res.ready()).isTrue();
         assertThat(res.participantCount()).isEqualTo(1);
-        assertThat(res.mine()).isEqualTo(new HitRate(1, 2, 50, HitGrade.MID));
+        assertThat(res.mine()).isEqualTo(new HitRate(1, 1, 100, HitGrade.TOP));
     }
 
     @Test
@@ -376,8 +398,8 @@ class SetlistResultServiceTest {
     }
 
     @Test
-    @DisplayName("페스티벌 내 적중률은 투표한 헤드라이너의 적중 곡 수 합 ÷ 실제 곡 수 합이고, 실제 셋리스트 없는 아티스트는 뺀다")
-    void concertResult_WithSeveralHeadliners_SumsHitsOverSumOfActualSongs() {
+    @DisplayName("페스티벌 내 적중률은 투표한 헤드라이너의 적중 곡 수 합 ÷ 투표한 곡 수 합이고, 실제 셋리스트 없는 아티스트는 뺀다")
+    void concertResult_WithSeveralHeadliners_SumsHitsOverSumOfVotedSongs() {
         // given: Yuuri 실제 3곡, Vaundy 실제 2곡, Aimer 실제 셋리스트 없음
         Concert festival = concertRepository.save(Concert.builder()
                 .title("SUMMER SONIC").category(ConcertCategory.FESTIVAL).published(true)
@@ -392,12 +414,12 @@ class SetlistResultServiceTest {
         Song u1 = song(aimer, "残響散歌", 1);
         actual(p1, s1, s2, s3);
         actual(p2, t1, t2);
-        vote(p1, me, s1, s2);       // 2/3
-        vote(p2, me, t1);           // 1/2
-        vote(p3, me, u1);           // 실제 셋리스트 없음 → 제외. 합산 3/5 = 60%
+        vote(p1, me, s1, s4);       // 1/2
+        vote(p2, me, t1);           // 1/1
+        vote(p3, me, u1);           // 실제 셋리스트 없음 → 제외. 합산 2/3 = 67%
         vote(p1, a, s1, s2, s3);    // 3/3 = 100%
         vote(p2, b, t2, t1);        // 2/2 = 100%
-        vote(p1, user("c"), s4);    // 0/3 = 0%
+        vote(p1, user("c"), s4);    // 0/1 = 0%
         em.flush();
         em.clear();
 
@@ -406,7 +428,7 @@ class SetlistResultServiceTest {
 
         // then: 4명 중 나보다 높은 2명 → ceil(100 × 3 / 4) = 75
         assertThat(res.ready()).isTrue();
-        assertThat(res.mine()).isEqualTo(new HitRate(3, 5, 60, HitGrade.MID));
+        assertThat(res.mine()).isEqualTo(new HitRate(2, 3, 67, HitGrade.MID));
         assertThat(res.myTopPercent()).isEqualTo(75);
         assertThat(service.concertResult(festival.getId(), null).mine()).isNull();
     }

@@ -165,8 +165,8 @@ class SetlistVoteServiceTest {
     }
 
     @Test
-    @DisplayName("예상 곡 수가 비어 있으면(규칙 전에 만든 공연·비운 헤드라이너) 최대 선택 곡 수는 안전망 20곡이다")
-    void candidates_WhenExpectedSongCountMissing_UsesDefault20() {
+    @DisplayName("예상 곡 수가 비어 있으면(규칙 전에 만든 공연·비운 헤드라이너) 최대 선택 곡 수는 기본값 5곡이다")
+    void candidates_WhenExpectedSongCountMissing_UsesDefault5() {
         // given
         Concert noCount = saveSoloConcert(true);
         Performance noCountPerformance = saveSolo(noCount, null);
@@ -176,7 +176,7 @@ class SetlistVoteServiceTest {
 
         // then
         assertThat(res.songs()).isNotEmpty();
-        assertThat(res.maxSelect()).isEqualTo(20);
+        assertThat(res.maxSelect()).isEqualTo(5);
     }
 
     @Test
@@ -492,7 +492,7 @@ class SetlistVoteServiceTest {
     }
 
     @Test
-    @DisplayName("투표가 0건이면 빈 순위이고, 예상 곡 수가 비어 있으면 n은 안전망 20이다")
+    @DisplayName("투표가 0건이면 빈 순위이고, 예상 곡 수가 비어 있으면 n은 기본값 5다")
     void ranking_WhenNoVotesOrNoExpectedCount_ReturnsEmptyWithDefaultN() {
         // given
         Concert noCount = saveSoloConcert(true);
@@ -505,7 +505,7 @@ class SetlistVoteServiceTest {
         assertThat(res.songs()).isEmpty();
         assertThat(res.participantCount()).isZero();
         assertThat(service.ranking(noCount.getId(), noCountPerformance.getId(), me.getId(), BEFORE_DEADLINE)
-                .highlightCount()).isEqualTo(20);
+                .highlightCount()).isEqualTo(5);
     }
 
     @Test
