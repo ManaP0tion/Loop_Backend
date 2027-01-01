@@ -65,7 +65,7 @@ public class SetlistController {
     @GetMapping("/setlist/result")
     @Operation(summary = "내 예상 셋리스트 적중률(공연 단위)",
             description = "페스티벌은 셋리 투표 대상 여러 팀을 합산한다. 단독 공연은 출연 정보 단위 결과의 mine·myTopPercent와 같다.\n\n" +
-                    "- 적중률 = 적중 곡 수 합 ÷ 투표한 곡 수 합(예: 4/5 + 1/3 → 5/8)\n" +
+                    "- 페스티벌 적중률 = 적중 곡 수 합 ÷ 실제 셋리스트 곡 수 합(중복 연주 1회, 예: 8/12 + 7/13 → 15/25)\n" +
                     "- 내가 투표했고 실제 셋리스트가 저장된 아티스트만 센다\n" +
                     "- myTopPercent = 합산 적중률 상위 n%(동점은 같은 순위). 참여자 = 위 기준으로 적중률이 있는 유저\n" +
                     "- 실제 셋리스트가 하나도 없으면 ready=false, 비로그인·미투표면 mine·myTopPercent null\n\n" +

@@ -48,7 +48,7 @@ public record SetlistResultResponse(
     @Schema(description = "적중률")
     public record HitRate(
             @Schema(description = "맞힌 곡 수 k", requiredMode = Schema.RequiredMode.REQUIRED) int hitCount,
-            @Schema(description = "분모 N: 내 적중률은 내가 투표한 곡 수, 팬 적중률은 팬 예상 곡 수(득표 상위 n곡)", requiredMode = Schema.RequiredMode.REQUIRED) int totalCount,
+            @Schema(description = "분모 N: 내 적중률은 내가 투표한 곡 수, 팬 적중률은 팬 예상 곡 수(득표 상위 n곡), 페스티벌 합산은 실제 셋리스트 곡 수 합(중복 연주는 1회)", requiredMode = Schema.RequiredMode.REQUIRED) int totalCount,
             @Schema(description = "적중률(%, 반올림)", example = "65", requiredMode = Schema.RequiredMode.REQUIRED) int percent,
             @Schema(description = "등급: LOW(0–49, 회색) / MID(50–69) / HIGH(70–84) / TOP(85–100)",
                     requiredMode = Schema.RequiredMode.REQUIRED) HitGrade grade
