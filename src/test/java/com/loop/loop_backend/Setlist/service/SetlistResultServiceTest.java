@@ -41,7 +41,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.assertj.core.groups.Tuple.tuple;
 
 // 적중률 산출·공연 후 결과(NO.60~62, 68) 요구사항 - 출연 정보(Performance) 단위:
-// - 분모 = 투표한 곡 수(팬 적중률은 득표 상위 n곡). 분자는 같은 곡 중복 연주를 1회로 센다. 순서·앵코르 무시, 곡 단위 일치만.
+// - 분모 = 투표한 곡 수(팬 적중률은 득표 상위 n곡, 페스티벌 합산은 실제 셋리스트 곡 수 합). 분자는 같은 곡 중복 연주를 1회로 센다. 순서·앵코르 무시, 곡 단위 일치만.
 // - 개인 = 내가 고른 곡 중 실제로 나온 곡, 전체 = 득표 상위 n곡 중 실제로 나온 곡, 평균 = 투표자 개인 적중률 평균.
 // - 등급 4구간 0–49 / 50–69 / 70–84 / 85–100.
 // - 실제 셋리스트: 팬 예상(상위 n) · 내 예상 · 아무도 예상하지 못한 곡(득표 0). 미출현 곡은 득표순.
@@ -398,8 +398,8 @@ class SetlistResultServiceTest {
     }
 
     @Test
-    @DisplayName("페스티벌 내 적중률은 투표한 헤드라이너의 적중 곡 수 합 ÷ 투표한 곡 수 합이고, 실제 셋리스트 없는 아티스트는 뺀다")
-    void concertResult_WithSeveralHeadliners_SumsHitsOverSumOfVotedSongs() {
+    @DisplayName("페스티벌 내 적중률은 투표한 헤드라이너의 적중 곡 수 합 ÷ 실제 곡 수 합이고, 실제 셋리스트 없는 아티스트는 뺀다")
+    void concertResult_WithSeveralHeadliners_SumsHitsOverSumOfActualSongs() {
         // given: Yuuri 실제 3곡, Vaundy 실제 2곡, Aimer 실제 셋리스트 없음
         Concert festival = concertRepository.save(Concert.builder()
                 .title("SUMMER SONIC").category(ConcertCategory.FESTIVAL).published(true)
@@ -414,12 +414,12 @@ class SetlistResultServiceTest {
         Song u1 = song(aimer, "残響散歌", 1);
         actual(p1, s1, s2, s3);
         actual(p2, t1, t2);
-        vote(p1, me, s1, s4);       // 1/2
-        vote(p2, me, t1);           // 1/1
-        vote(p3, me, u1);           // 실제 셋리스트 없음 → 제외. 합산 2/3 = 67%
+        vote(p1, me, s1, s2);       // 2/3
+        vote(p2, me, t1);           // 1/2
+        vote(p3, me, u1);           // 실제 셋리스트 없음 → 제외. 합산 3/5 = 60%
         vote(p1, a, s1, s2, s3);    // 3/3 = 100%
         vote(p2, b, t2, t1);        // 2/2 = 100%
-        vote(p1, user("c"), s4);    // 0/1 = 0%
+        vote(p1, user("c"), s4);    // 0/3 = 0%
         em.flush();
         em.clear();
 
@@ -428,9 +428,26 @@ class SetlistResultServiceTest {
 
         // then: 4명 중 나보다 높은 2명 → ceil(100 × 3 / 4) = 75
         assertThat(res.ready()).isTrue();
-        assertThat(res.mine()).isEqualTo(new HitRate(2, 3, 67, HitGrade.MID));
+        assertThat(res.mine()).isEqualTo(new HitRate(3, 5, 60, HitGrade.MID));
         assertThat(res.myTopPercent()).isEqualTo(75);
         assertThat(service.concertResult(festival.getId(), null).mine()).isNull();
+    }
+
+    @Test
+    @DisplayName("단독 공연의 공연 단위 적중률은 투표한 곡 수 기준이고 출연 정보 단위 결과와 같다")
+    void concertResult_WithSoloConcert_MatchesPerformanceResult() {
+        // given: 실제 3곡, 투표 2곡(1/2), a는 1/1
+        vote(me, s1, s4);
+        vote(a, s1);
+        actual(s1, s2, s3);
+
+        // when
+        var res = service.concertResult(concert.getId(), me.getId());
+
+        // then
+        assertThat(res.mine()).isEqualTo(new HitRate(1, 2, 50, HitGrade.MID));
+        assertThat(res.mine()).isEqualTo(result(me.getId()).mine());
+        assertThat(res.myTopPercent()).isEqualTo(result(me.getId()).myTopPercent());
     }
 
     @Test

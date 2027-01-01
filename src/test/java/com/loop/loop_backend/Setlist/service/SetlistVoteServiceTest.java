@@ -165,7 +165,7 @@ class SetlistVoteServiceTest {
     }
 
     @Test
-    @DisplayName("예상 곡 수가 비어 있으면(규칙 전에 만든 공연·비운 헤드라이너) 최대 선택 곡 수는 기본값 5곡이다")
+    @DisplayName("내한 공연의 예상 곡 수가 비어 있으면(규칙 전에 만든 공연) 최대 선택 곡 수는 기본값 5곡이다")
     void candidates_WhenExpectedSongCountMissing_UsesDefault5() {
         // given
         Concert noCount = saveSoloConcert(true);

@@ -16,7 +16,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 // - 페스티벌 라인업은 헤드라이너(자동 포함)이거나 관리자가 셋리 투표를 켠 아티스트가 셋리스트 대상이다.
 //   헤드라이너는 셋리 투표를 끌 수 없고, 셋리 투표는 페스티벌에서만 정한다.
 // - 예상 곡 수는 1 이상, null이면 비운다.
-// - 예상 곡 수 기본값은 만들 때 저장한다: 내한(단독) 공연 5곡, 페스티벌은 셋리 투표 대상이 될 때(헤드라이너 지정·셋리 투표 켜기) 비어 있으면 5곡.
+// - 예상 곡 수 기본값은 만들 때 저장한다: 내한(단독) 공연 5곡, 페스티벌은 셋리 투표 대상이 될 때(헤드라이너 지정·셋리 투표 켜기) 비어 있으면 20곡.
 class PerformanceTest {
 
     private static final Artist YUURI = Artist.builder().name("Yuuri").build();
@@ -82,8 +82,8 @@ class PerformanceTest {
     }
 
     @Test
-    @DisplayName("페스티벌 라인업은 헤드라이너로 지정할 때 예상 곡 수가 비어 있으면 5곡이 된다")
-    void changeHeadliner_WhenEmpty_SetsExpectedSongCount5() {
+    @DisplayName("페스티벌 라인업은 헤드라이너로 지정할 때 예상 곡 수가 비어 있으면 20곡이 된다")
+    void changeHeadliner_WhenEmpty_SetsExpectedSongCount20() {
         // given
         Performance lineup = Performance.builder().concert(festival()).artist(YUURI).day(1).displayOrder(1).build();
         assertThat(lineup.getExpectedSongCount()).isNull();
@@ -92,7 +92,18 @@ class PerformanceTest {
         lineup.changeHeadliner(true);
 
         // then
-        assertThat(lineup.getExpectedSongCount()).isEqualTo(5);
+        assertThat(lineup.getExpectedSongCount()).isEqualTo(20);
+    }
+
+    @Test
+    @DisplayName("예상 곡 수 기본값은 내한 공연 5곡, 페스티벌 20곡이다")
+    void defaultSongCount_DependsOnConcertCategory() {
+        // given
+        Performance lineup = Performance.builder().concert(festival()).artist(YUURI).day(1).displayOrder(1).build();
+
+        // when & then
+        assertThat(Performance.solo(solo(), YUURI).defaultSongCount()).isEqualTo(5);
+        assertThat(lineup.defaultSongCount()).isEqualTo(20);
     }
 
     @Test
@@ -123,8 +134,8 @@ class PerformanceTest {
     }
 
     @Test
-    @DisplayName("셋리 투표를 켤 때 예상 곡 수가 비어 있으면 5곡이 되고, 이미 정한 값은 그대로다")
-    void changeSetlistVoteEnabled_WhenEnabling_FillsExpectedSongCount5OnlyIfEmpty() {
+    @DisplayName("셋리 투표를 켤 때 예상 곡 수가 비어 있으면 20곡이 되고, 이미 정한 값은 그대로다")
+    void changeSetlistVoteEnabled_WhenEnabling_FillsExpectedSongCount20OnlyIfEmpty() {
         // given
         Performance empty = Performance.builder().concert(festival()).artist(YUURI).day(1).displayOrder(1).build();
         Performance set = Performance.builder().concert(festival()).artist(YUURI).day(1).displayOrder(2).build();
@@ -135,7 +146,7 @@ class PerformanceTest {
         set.changeSetlistVoteEnabled(true);
 
         // then
-        assertThat(empty.getExpectedSongCount()).isEqualTo(5);
+        assertThat(empty.getExpectedSongCount()).isEqualTo(20);
         assertThat(set.getExpectedSongCount()).isEqualTo(12);
     }
 

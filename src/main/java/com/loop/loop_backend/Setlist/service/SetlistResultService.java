@@ -1,5 +1,6 @@
 package com.loop.loop_backend.Setlist.service;
 
+import com.loop.loop_backend.Concert.domain.ConcertCategory;
 import com.loop.loop_backend.Performance.domain.Performance;
 import com.loop.loop_backend.Performance.repository.PerformanceRepository;
 import com.loop.loop_backend.Setlist.domain.Setlist;
@@ -100,7 +101,8 @@ public class SetlistResultService {
     }
 
     /**
-     * 공연 단위 내 적중률: 투표한 출연 정보들의 적중 곡 수 합 ÷ 투표한 곡 수 합(예: 4/5 + 1/3 → 5/8).
+     * 공연 단위 내 적중률: 투표한 출연 정보들의 적중 곡 수 합 ÷ 곡 수 합. 곡 수는 페스티벌이면 실제 셋리스트 곡 수
+     * (예: 8/12 + 7/13 → 15/25), 단독 공연이면 result와 같이 투표한 곡 수다.
      * 실제 셋리스트가 없는 출연 정보는 뺀다. 상위 n%는 result와 같은 식이다.
      * 공연이 없거나 셋리스트 대상 출연 정보가 없으면 대기(ready=false).
      */
@@ -110,6 +112,7 @@ public class SetlistResultService {
                 .filter(Performance::isSetlistTarget).toList();
         if (targets.isEmpty()) return ConcertSetlistResultResponse.waiting();
         SetlistRules.requirePublished(targets.get(0).getConcert());
+        boolean festival = targets.get(0).getConcert().getCategory() == ConcertCategory.FESTIVAL;
 
         // 출연 정보 id → 실제 곡(중복 연주 1회)
         Map<Long, Long> performanceBySetlist = new HashMap<>();
@@ -136,7 +139,7 @@ public class SetlistResultService {
             for (Map.Entry<Long, Set<Long>> e : picks.entrySet()) {
                 Set<Long> actual = actualByPerformance.get(e.getKey());
                 hits += countHits(e.getValue(), actual);
-                total += e.getValue().size();
+                total += festival ? actual.size() : e.getValue().size();
             }
             rates.put(user, HitRate.of(hits, total));
         });

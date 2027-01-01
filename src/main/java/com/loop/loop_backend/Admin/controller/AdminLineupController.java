@@ -176,7 +176,7 @@ public class AdminLineupController {
     @PatchMapping("/{lineupId}/expected-song-count")
     @Operation(summary = "예상 곡 수",
             description = "셋리 투표 대상(헤드라이너·셋리 투표를 켠 아티스트) 예상 셋리스트의 n(최대 선택 곡 수·하이라이트 개수·적중률 상위 n곡). " +
-                    "null이면 비움 - 셋리스트에서 5곡으로 처리. 셋리 투표 대상이 아니면 400.")
+                    "null이면 비움 - 셋리스트에서 20곡으로 처리. 셋리 투표 대상이 아니면 400.")
     @ApiResponses({
             @ApiResponse(responseCode = "200", description = "변경 성공"),
             @ApiResponse(responseCode = "400", description = "셋리 투표 대상 아님, 1 미만",
@@ -196,7 +196,7 @@ public class AdminLineupController {
     @Operation(summary = "헤드라이너 지정/해제",
             description = "헤드라이너는 셋리 투표 대상에 자동으로 들어간다. 셋리 투표 대상은 헤드라이너 포함 최대 3명이라, " +
                     "지정해서 3명을 넘으면 400(이미 셋리 투표를 켠 아티스트를 헤드라이너로 바꾸는 건 인원이 그대로라 가능). " +
-                    "지정할 때 예상 곡 수가 비어 있으면 5곡. " +
+                    "지정할 때 예상 곡 수가 비어 있으면 20곡. " +
                     "해제하면 셋리 투표를 따로 켜 두지 않은 경우 대상에서 빠지므로, 셋리스트나 투표가 있으면 해제할 수 없다(409).")
     @ApiResponses({
             @ApiResponse(responseCode = "200", description = "변경 성공"),
@@ -220,7 +220,7 @@ public class AdminLineupController {
             description = "켜면 유저 화면의 셋리 투표 칩(setlistVoteArtists)에 나오고 셋리스트·투표가 열린다. " +
                     "헤드라이너는 자동으로 대상이라 이 토글은 헤드라이너가 아닌 아티스트용이다.\n\n" +
                     "- 셋리 투표 대상은 헤드라이너 포함 최대 3명 - 넘으면 400\n" +
-                    "- 켤 때 예상 곡 수가 비어 있으면 5곡\n" +
+                    "- 켤 때 예상 곡 수가 비어 있으면 20곡\n" +
                     "- 헤드라이너를 끄려 하면 400(항상 대상)\n" +
                     "- 셋리스트나 투표가 있으면 끌 수 없다(409)")
     @ApiResponses({
