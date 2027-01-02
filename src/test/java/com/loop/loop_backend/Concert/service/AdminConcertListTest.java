@@ -20,6 +20,7 @@ import com.loop.loop_backend.Setlist.repository.SetlistVoteRepository;
 import com.loop.loop_backend.Setlist.service.SetlistDataGuard;
 import com.loop.loop_backend.Venue.domain.Venue;
 import com.loop.loop_backend.Venue.repository.VenueRepository;
+import com.loop.loop_backend.support.ConcertFixtures;
 import jakarta.persistence.EntityManager;
 import org.hibernate.SessionFactory;
 import org.hibernate.stat.Statistics;
@@ -38,6 +39,7 @@ import java.time.ZoneId;
 import java.util.List;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.Mockito.mock;
 
 // 공연 관리 > 등록된 공연 목록 요구사항:
 // - 공개·비공개 공연을 모두 보여주고 최근 등록순이다. 유형·공개 여부로 거를 수 있다.
@@ -69,12 +71,13 @@ class AdminConcertListTest {
     void setUp() {
         service = new AdminConcertService(concertRepository, adminConcertRepository, artistRepository, venueRepository,
                 presaleRepository, generalSaleRepository, performanceRepository,
-                new PerformanceSync(performanceRepository, new SetlistDataGuard(setlistRepository, setlistVoteRepository)));
+                new PerformanceSync(performanceRepository, new SetlistDataGuard(setlistRepository, setlistVoteRepository)),
+                mock(ConcertScheduleGuard.class)); // 목록 테스트라 일정 수정은 하지 않는다
     }
 
     private Concert concert(String title, ConcertCategory category, boolean published) {
-        Concert concert = Concert.builder().title(title).category(category)
-                .startDate(LocalDate.of(2026, 12, 5)).endDate(LocalDate.of(2026, 12, 6)).build();
+        Concert concert = ConcertFixtures.period(Concert.builder().title(title).category(category).build(),
+                LocalDate.of(2026, 12, 5), LocalDate.of(2026, 12, 6));
         concert.changePublished(published, LocalDateTime.now());
         return concertRepository.save(concert);
     }
@@ -115,10 +118,10 @@ class AdminConcertListTest {
     @DisplayName("지난 공연은 종료일이 오늘(KST) 전인 공연이고, 오늘 끝나는 공연과 기간 없는 공연은 지난 공연이 아니다")
     void search_WithEndedFilter_SplitsByEndDateBeforeToday() {
         LocalDate today = LocalDate.now(ZoneId.of("Asia/Seoul"));
-        concertRepository.save(Concert.builder().title("어제 끝남").category(ConcertCategory.STAGE)
-                .startDate(today.minusDays(2)).endDate(today.minusDays(1)).build());
-        concertRepository.save(Concert.builder().title("오늘 끝남").category(ConcertCategory.STAGE)
-                .startDate(today).endDate(today).build());
+        concertRepository.save(ConcertFixtures.period(Concert.builder().title("어제 끝남").category(ConcertCategory.STAGE).build(),
+                today.minusDays(2), today.minusDays(1)));
+        concertRepository.save(ConcertFixtures.period(Concert.builder().title("오늘 끝남").category(ConcertCategory.STAGE).build(),
+                today, today));
         concertRepository.save(Concert.builder().title("기간 없음").category(ConcertCategory.STAGE).build());
         em.flush();
         em.clear();

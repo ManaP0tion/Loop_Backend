@@ -7,8 +7,6 @@ import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Size;
 
-import java.time.LocalDate;
-import java.time.LocalTime;
 import java.util.List;
 
 /**
@@ -31,15 +29,10 @@ public record AdminConcertCreateRequest(
         @Schema(description = "공연명 별칭(검색용). 공백·중복은 정리된다", example = "[\"유우리\"]", types = {"array", "null"})
         List<@Size(max = 255) String> titleAliases,
 
-        @Schema(description = "공연 시작일", example = "2026-12-05", types = {"string", "null"})
-        LocalDate startDate,
-
-        @Schema(description = "공연 종료일. 하루 공연이면 시작일과 같다", example = "2026-12-06", types = {"string", "null"})
-        LocalDate endDate,
-
-        @Schema(description = "DAY 순서대로의 공연 시각(HH:mm). 개수는 공연 일수와 같아야 하고, 미정인 DAY는 null. 기간이 있어야 보낼 수 있다",
-                example = "[\"18:00\", null]", types = {"array", "null"})
-        List<LocalTime> showtimes,
+        @Schema(description = "공연 일정(날짜별 한 건). 이어지지 않은 날짜도 된다. 순서는 상관없고 날짜순으로 저장되며 DAY 번호도 날짜순. " +
+                "같은 날짜가 두 번이면 400. 비우거나 []면 날짜 미정. 시작일·종료일은 이 목록의 첫날·마지막 날로 정해진다",
+                types = {"array", "null"})
+        List<@NotNull @Valid AdminConcertScheduleRequest> schedules,
 
         @Schema(description = "공연장 id (공연장 관리)", example = "5", types = {"integer", "null"})
         Long venueId,

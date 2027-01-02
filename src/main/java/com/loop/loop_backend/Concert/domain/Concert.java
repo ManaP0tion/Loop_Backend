@@ -5,6 +5,8 @@ import com.loop.loop_backend.Venue.domain.Venue;
 import com.loop.loop_backend.common.util.WebUrls;
 import jakarta.persistence.*;
 import lombok.*;
+import org.hibernate.annotations.BatchSize;
+import org.hibernate.annotations.DynamicUpdate;
 import org.hibernate.annotations.OnDelete;
 import org.hibernate.annotations.OnDeleteAction;
 
@@ -13,10 +15,23 @@ import java.time.LocalDateTime;
 import java.time.LocalTime;
 import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
+import java.util.Collections;
+import java.util.Comparator;
+import java.util.HashMap;
+import java.util.HashSet;
 import java.util.List;
+import java.util.Map;
 import java.util.Objects;
+import java.util.Optional;
+import java.util.Set;
 
+/*
+ * @DynamicUpdate: UPDATE에 실제로 바뀐 컬럼만 넣는다. 락 없이 공연을 읽어 다른 필드만 고치는 쓰기(포스터 업로드, 새 공연 알림 표시)가
+ * 어드민 일정 수정과 겹쳐도, 읽어 둔 예전 start_date·end_date를 다시 써 넣지 않게 하려는 것이다.
+ * 서로 다른 컬럼의 덮어쓰기만 막는다 - 같은 컬럼을 동시에 고치면 여전히 마지막 커밋이 이긴다(일정 수정끼리는 findByIdForUpdate 락).
+ */
 @Entity
+@DynamicUpdate
 @Table(
     name = "concerts",
     uniqueConstraints = @UniqueConstraint(columnNames = {"kopis_id", "artist_id"})
@@ -162,38 +177,18 @@ public class Concert {
     @Builder.Default
     private List<String> titleAliases = new ArrayList<>();
 
-    /** DAY별 공연 시각. 날짜 순. 하루 공연은 DAY 구분 없이 한 건. */
-    @ElementCollection
-    @CollectionTable(name = "concert_showtimes", joinColumns = @JoinColumn(name = "concert_id"))
-    @OnDelete(action = OnDeleteAction.CASCADE)
+    /**
+     * 공연 일정(날짜별 한 건). 날짜순. 공연 날짜의 원본이다.
+     * 일정은 replaceSchedules로만 바꾼다: 목록에 넣으면 INSERT, 빼면 DELETE(orphanRemoval), 공연을 지우면 함께 지운다(cascade).
+     * 밖으로는 읽기 전용 목록만 내주고(getSchedules), builder로도 넣을 수 없다(아래 ConcertBuilder).
+     */
+    // 여러 공연에 걸친 목록(내 동행 프로필, 하트한 프로필)에서 관람 DAY를 계산할 때 공연마다 일정을 따로 읽지 않게
+    // 한 번에 묶어 읽는다(IN 쿼리) - ScheduleListQueryCountTest
+    @OneToMany(mappedBy = "concert", cascade = CascadeType.ALL, orphanRemoval = true)
     @OrderBy("date ASC")
+    @BatchSize(size = 100)
     @Builder.Default
-    private List<ConcertShowtime> showtimes = new ArrayList<>();
-
-    public void update(Artist artist, String title, String posterUrl, String venue,
-                       LocalDate startDate, LocalDate endDate, ConcertCategory category,
-                       String price, String ticketUrl, String showtime) {
-        this.artist = artist;
-        this.title = title;
-        this.posterUrl = posterUrl;
-        this.venue = venue;
-        this.startDate = startDate;
-        this.endDate = endDate;
-        this.category = category;
-        this.price = price;
-        this.ticketUrl = ticketUrl;
-        this.showtime = showtime;
-    }
-
-    public void updateFromKopis(String title, String posterUrl, String venue,
-                                LocalDate startDate, LocalDate endDate, ConcertCategory category) {
-        this.title = title;
-        this.posterUrl = posterUrl;
-        this.venue = venue;
-        this.startDate = startDate;
-        this.endDate = endDate;
-        this.category = category;
-    }
+    private List<ConcertSchedule> schedules = new ArrayList<>();
 
     public void updatePosterUrl(String posterUrl) {
         this.posterUrl = posterUrl;
@@ -218,32 +213,79 @@ public class Concert {
         this.title = title.trim();
     }
 
-    /** 기간 변경. 새 기간 밖으로 밀려난 날짜의 공연 시각은 지운다(남겨 두면 보이지 않는 데이터가 된다). */
-    public void changePeriod(LocalDate startDate, LocalDate endDate) {
-        if (startDate != null && endDate != null && startDate.isAfter(endDate)) {
-            throw new IllegalArgumentException("시작일이 종료일보다 늦다");
+    /**
+     * 공연 일정 목록을 목표 상태로 바꾼다(어드민 등록·수정, KOPIS 승인 공통). 요청 순서와 상관없이 날짜순으로 둔다.
+     * 날짜로 기존 일정과 맞춰 본다 - 있던 날짜는 같은 일정(id 그대로)에 시각만 반영하고, 새 날짜는 새 일정, 빠진 날짜의 일정은 지운다.
+     * 날짜를 "바꾸는" 것은 빠진 날짜 삭제 + 새 날짜 생성이다(일정의 날짜 자체는 수정하지 않는다 - ConcertSchedule 참고).
+     * 빈 목록은 날짜 미정. 같은 날짜가 두 번 오거나 날짜가 비어 있으면 400.
+     * 지워질 일정을 라인업·동행글이 참조하는지는 호출 전에 서비스가 검사한다(DB FK가 마지막 방어선).
+     * 시작일·종료일은 여기서만 바뀐다 - 남은 일정의 첫날·마지막 날(일정이 없으면 둘 다 null).
+     */
+    public void replaceSchedules(List<ConcertSchedule.Slot> targets) {
+        if (targets == null) throw new IllegalArgumentException("공연 일정 목록이 없다");
+        Map<LocalDate, LocalTime> timeByDate = new HashMap<>();
+        for (ConcertSchedule.Slot target : targets) {
+            if (target == null || target.date() == null) throw new IllegalArgumentException("공연 날짜는 비울 수 없다");
+            if (timeByDate.containsKey(target.date())) {
+                throw new IllegalArgumentException("같은 공연 날짜가 두 번 있다: " + target.date());
+            }
+            timeByDate.put(target.date(), target.startTime());
         }
-        this.startDate = startDate;
-        this.endDate = endDate;
-        this.showtimes.removeIf(s -> !isWithinPeriod(s.getDate()));
+
+        schedules.removeIf(s -> !timeByDate.containsKey(s.getDate()));
+        for (ConcertSchedule schedule : schedules) {
+            schedule.changeStartTime(timeByDate.remove(schedule.getDate()));
+        }
+        // 남은 것 = 새로 생긴 날짜. 기존 일정을 지웠다 같은 날짜로 다시 만들지 않는다 - id가 바뀌고, Hibernate는 flush 때
+        // INSERT를 DELETE보다 먼저 실행해서 (concert_id, show_date) 유니크 제약에 걸린다.
+        timeByDate.forEach((date, startTime) -> schedules.add(new ConcertSchedule(this, date, startTime)));
+        // @OrderBy는 DB에서 읽을 때만 정렬한다. 저장·재조회 전에도 DAY 번호·시작일이 맞도록 메모리 목록을 직접 정렬한다.
+        schedules.sort(Comparator.comparing(ConcertSchedule::getDate));
+
+        this.startDate = schedules.isEmpty() ? null : schedules.get(0).getDate();
+        this.endDate = schedules.isEmpty() ? null : schedules.get(schedules.size() - 1).getDate();
+    }
+
+    /** 공연 일정(날짜순). 읽기 전용 - 일정은 replaceSchedules로만 바꾼다(시작일·종료일이 함께 맞춰져야 해서). */
+    public List<ConcertSchedule> getSchedules() {
+        return Collections.unmodifiableList(schedules);
+    }
+
+    /** 이 공연의 일정 중 id가 같은 것. 다른 공연의 일정 id면 비어 있다(라인업·동행글이 남의 공연 일정을 가리키지 않게). */
+    public Optional<ConcertSchedule> findSchedule(Long scheduleId) {
+        if (scheduleId == null) return Optional.empty();
+        return schedules.stream().filter(s -> scheduleId.equals(s.getId())).findFirst();
     }
 
     /**
-     * DAY 순서대로 받은 시각으로 공연 시각을 바꾼다. i번째 시각 = 시작일 + i일. 미정인 DAY는 null.
-     * 개수는 공연 일수와 같아야 한다(화면은 기간에 맞춰 DAY 입력칸을 만든다).
+     * 일정의 DAY 번호(1부터, 날짜순). DAY는 저장하지 않고 일정 목록에서 매번 계산하는 표시값이다 -
+     * 가운데 날짜가 추가되면 뒤 일정의 DAY가 밀리지만, 그 일정을 가리키는 라인업·동행글의 실제 날짜는 그대로다.
+     * DAY 번호는 여기서만 계산한다.
      */
-    public void replaceShowtimes(List<LocalTime> startTimesByDay) {
-        if (startDate == null || endDate == null) {
-            throw new IllegalArgumentException("공연 기간 없이 공연 시각을 정할 수 없다");
+    public int dayOf(ConcertSchedule schedule) {
+        for (int i = 0; i < schedules.size(); i++) {
+            if (isSame(schedules.get(i), schedule)) return i + 1;
         }
-        int days = (int) ChronoUnit.DAYS.between(startDate, endDate) + 1;
-        if (startTimesByDay.size() != days) {
-            throw new IllegalArgumentException("공연 시각 개수(" + startTimesByDay.size() + ")가 공연 일수(" + days + ")와 다르다");
+        throw new IllegalArgumentException("이 공연의 일정이 아니다");
+    }
+
+    /**
+     * 이 목록으로 replaceSchedules를 하면 지워질 일정의 id. 날짜가 목록에 없는 일정이다(날짜를 바꾸는 것도 지우고 새로 만드는 것).
+     * 서비스가 지우기 전에 라인업·동행글의 참조를 검사하는 데 쓴다. 시각만 바뀌는 일정은 지워지지 않으므로 들어가지 않는다.
+     */
+    public List<Long> scheduleIdsDroppedBy(List<ConcertSchedule.Slot> targets) {
+        Set<LocalDate> kept = new HashSet<>();
+        for (ConcertSchedule.Slot target : targets) {
+            if (target != null) kept.add(target.date());
         }
-        this.showtimes.clear();
-        for (int i = 0; i < days; i++) {
-            this.showtimes.add(new ConcertShowtime(startDate.plusDays(i), startTimesByDay.get(i)));
-        }
+        return schedules.stream()
+                .filter(s -> s.getId() != null && !kept.contains(s.getDate()))
+                .map(ConcertSchedule::getId)
+                .toList();
+    }
+
+    private static boolean isSame(ConcertSchedule a, ConcertSchedule b) {
+        return a == b || (a.getId() != null && a.getId().equals(b.getId()));
     }
 
     public void changeVenue(Venue venue) {
@@ -361,10 +403,10 @@ public class Concert {
     /** 첫날(시작일) 공연 시작 시각. 시작일이나 그날 시각이 미정이면 null. */
     public LocalTime firstDayStartTime() {
         if (startDate == null) return null;
-        return showtimes.stream()
+        return schedules.stream()
                 .filter(s -> startDate.equals(s.getDate()))
                 .findFirst()
-                .map(ConcertShowtime::getStartTime) // 미정(null)이면 빈 값
+                .map(ConcertSchedule::getStartTime) // 미정(null)이면 빈 값
                 .orElse(null);
     }
 
@@ -376,9 +418,6 @@ public class Concert {
         return startDate != null ? (int) ChronoUnit.DAYS.between(today, startDate) : null;
     }
 
-    private boolean isWithinPeriod(LocalDate date) {
-        return startDate != null && endDate != null && !date.isBefore(startDate) && !date.isAfter(endDate);
-    }
 
     /** 앞뒤 공백 제거, 빈 값 제외, 중복 제거(처음 나온 순서 유지). */
     private static List<String> cleanDistinct(List<String> values) {
@@ -396,5 +435,27 @@ public class Concert {
     public boolean isPast(LocalDate cutoff) {
         LocalDate reference = (endDate != null) ? endDate : startDate;
         return reference != null && reference.isBefore(cutoff);
+    }
+
+    /**
+     * lombok이 만드는 builder에 일정 목록·시작일·종료일 설정을 열지 않는다(같은 이름의 메서드가 있으면 lombok이 만들지 않는다).
+     * 일정은 공연을 가리켜야 하고, 시작일·종료일은 일정에서 계산하는 값이라 따로 넣으면 일정과 어긋난다.
+     * 공연을 만든 뒤 replaceSchedules로만 정한다.
+     */
+    public static class ConcertBuilder {
+        @SuppressWarnings("unused")
+        private ConcertBuilder schedules(List<ConcertSchedule> schedules) {
+            throw new UnsupportedOperationException("공연 일정은 replaceSchedules로 넣는다");
+        }
+
+        @SuppressWarnings("unused")
+        private ConcertBuilder startDate(LocalDate startDate) {
+            throw new UnsupportedOperationException("시작일은 공연 일정에서 정해진다(replaceSchedules)");
+        }
+
+        @SuppressWarnings("unused")
+        private ConcertBuilder endDate(LocalDate endDate) {
+            throw new UnsupportedOperationException("종료일은 공연 일정에서 정해진다(replaceSchedules)");
+        }
     }
 }

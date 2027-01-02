@@ -3,17 +3,18 @@ package com.loop.loop_backend.CompanionHeart.repository;
 import com.loop.loop_backend.CompanionHeart.domain.CompanionHeart;
 import com.loop.loop_backend.CompanionPost.domain.CompanionActivity;
 import com.loop.loop_backend.CompanionPost.domain.CompanionPost;
-import com.loop.loop_backend.CompanionPost.domain.WatchDay;
 import com.loop.loop_backend.Concert.domain.Concert;
 import com.loop.loop_backend.Concert.domain.ConcertCategory;
 import com.loop.loop_backend.User.domain.AuthProvider;
 import com.loop.loop_backend.User.domain.User;
+import com.loop.loop_backend.support.ConcertFixtures;
 import jakarta.persistence.EntityManager;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.autoconfigure.orm.jpa.DataJpaTest;
 
+import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.util.Set;
 
@@ -34,13 +35,14 @@ class CompanionHeartRecentOrderTest {
     }
 
     private Concert concert() {
-        Concert concert = Concert.builder().title("페스티벌").category(ConcertCategory.FESTIVAL).build();
+        Concert concert = ConcertFixtures.scheduled(Concert.builder().title("페스티벌").category(ConcertCategory.FESTIVAL).build(),
+                LocalDate.now().plusYears(1));
         em.persist(concert);
         return concert;
     }
 
     private CompanionPost post(User author, Concert concert) {
-        CompanionPost post = CompanionPost.builder().user(author).concert(concert).watchDay(WatchDay.DAY1)
+        CompanionPost post = CompanionPost.builder().user(author).concert(concert).schedule(ConcertFixtures.day(concert, 1))
                 .activities(Set.of(CompanionActivity.MEAL)).build();
         em.persist(post);
         return post;

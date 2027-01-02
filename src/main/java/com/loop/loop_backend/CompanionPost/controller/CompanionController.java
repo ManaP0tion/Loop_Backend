@@ -1,9 +1,9 @@
 package com.loop.loop_backend.CompanionPost.controller;
 
-import com.loop.loop_backend.CompanionPost.domain.WatchDay;
 import com.loop.loop_backend.CompanionPost.dto.CompanionDetailResponseDto;
 import com.loop.loop_backend.CompanionPost.dto.CompanionRequestDto;
 import com.loop.loop_backend.CompanionPost.dto.CompanionResponseDto;
+import com.loop.loop_backend.CompanionPost.dto.CompanionUpdateRequestDto;
 import com.loop.loop_backend.CompanionPost.service.CompanionService;
 import com.loop.loop_backend.User.domain.AgeGroup;
 import com.loop.loop_backend.User.domain.Gender;
@@ -43,16 +43,19 @@ public class CompanionController {
 
             | 필드 | 값 (enum) | 설명 |
             |---|---|---|
-            | watchDay | DAY1, DAY2, DAY3, DAY4 | 관람 일차 |
+            | scheduleId | 공연 상세 showtimes[].scheduleId | 관람할 공연 일정(날짜). 이 공연의 일정이 아니거나 날짜 미정 공연이면 400 |
             | activities | CONCERT(공연 관람), MEAL(식사), PHOTO(사진), GOODS(굿즈), TALK(대화) | 함께 하고 싶은 활동 (복수 선택) |
             | watchStyle | ENTHUSIASTIC(뗴창 열심히), NORMAL(보통), QUIET(조용히 관람) | 관람 스타일 |
             | sameGenderOnly | true, false | 같은 성별에게만 연락받기 |
             """)
     @ApiResponses({
             @ApiResponse(responseCode = "200", description = "동행 프로필 생성"),
-            @ApiResponse(responseCode = "400", description = "유효성 검사 실패",
-                    content = @Content(examples = @ExampleObject(
-                            value = "{\"success\":false,\"message\":\"입력값이 올바르지 않습니다.\",\"code\":400}"))),
+            @ApiResponse(responseCode = "400", description = "유효성 검사 실패 / 이 공연의 일정이 아님(날짜 미정 공연, 그사이 지워진 일정 포함)",
+                    content = @Content(examples = {
+                            @ExampleObject(name = "유효성 검사 실패",
+                                    value = "{\"success\":false,\"message\":\"입력값이 올바르지 않습니다.\",\"code\":400}"),
+                            @ExampleObject(name = "일정 오류",
+                                    value = "{\"success\":false,\"message\":\"이 공연의 일정이 아닙니다.\",\"code\":400}")})),
             @ApiResponse(responseCode = "404", description = "콘서트 없음",
                     content = @Content(examples = @ExampleObject(
                             value = "{\"success\":false,\"message\":\"콘서트를 찾을 수 없습니다.\",\"code\":404}"))),
@@ -89,8 +92,8 @@ public class CompanionController {
             @AuthenticationPrincipal Long userId,
             @Parameter(description = "콘서트 PK")
             @RequestParam Long concertId,
-            @Parameter(description = "관람 일차", schema = @Schema(allowableValues = {"DAY1", "DAY2", "DAY3", "DAY4"}))
-            @RequestParam WatchDay watchDay,
+            @Parameter(description = "관람할 공연 일정 id(공연 상세의 showtimes[].scheduleId)")
+            @RequestParam Long scheduleId,
             @Parameter(description = "작성자 성별 필터", schema = @Schema(allowableValues = {"MALE", "FEMALE", "OTHER"}))
             @RequestParam(required = false) Gender gender,
             @Parameter(description = "작성자 나이대 필터 (다중 선택)",
@@ -101,7 +104,7 @@ public class CompanionController {
             @PageableDefault(size = 20) Pageable pageable
     ) {
         return ResponseEntity.ok(CommonResponse.success(
-                companionService.getWatchingCompanions(userId, concertId, watchDay, gender, ageGroups, pageable)));
+                companionService.getWatchingCompanions(userId, concertId, scheduleId, gender, ageGroups, pageable)));
     }
 
     //동행 프로필 전체 조회 공연관람 X (콘서트, day별)
@@ -119,8 +122,8 @@ public class CompanionController {
             @AuthenticationPrincipal Long userId,
             @Parameter(description = "콘서트 PK")
             @RequestParam Long concertId,
-            @Parameter(description = "관람 일차", schema = @Schema(allowableValues = {"DAY1", "DAY2", "DAY3", "DAY4"}))
-            @RequestParam WatchDay watchDay,
+            @Parameter(description = "관람할 공연 일정 id(공연 상세의 showtimes[].scheduleId)")
+            @RequestParam Long scheduleId,
             @Parameter(description = "작성자 성별 필터", schema = @Schema(allowableValues = {"MALE", "FEMALE", "OTHER"}))
             @RequestParam(required = false) Gender gender,
             @Parameter(description = "작성자 나이대 필터 (다중 선택)",
@@ -131,7 +134,7 @@ public class CompanionController {
             @PageableDefault(size = 20) Pageable pageable
     ) {
         return ResponseEntity.ok(CommonResponse.success(
-                companionService.getNotWatchingCompanions(userId, concertId, watchDay, gender, ageGroups, pageable)));
+                companionService.getNotWatchingCompanions(userId, concertId, scheduleId, gender, ageGroups, pageable)));
     }
 
     //동행 프로필 전체 조회 (공연 관람 여부 구분 없음)
@@ -155,8 +158,8 @@ public class CompanionController {
             @AuthenticationPrincipal Long userId,
             @Parameter(description = "콘서트 PK")
             @RequestParam Long concertId,
-            @Parameter(description = "관람 일차", schema = @Schema(allowableValues = {"DAY1", "DAY2", "DAY3", "DAY4"}))
-            @RequestParam WatchDay watchDay,
+            @Parameter(description = "관람할 공연 일정 id(공연 상세의 showtimes[].scheduleId)")
+            @RequestParam Long scheduleId,
             @Parameter(description = "작성자 성별 필터", schema = @Schema(allowableValues = {"MALE", "FEMALE", "OTHER"}))
             @RequestParam(required = false) Gender gender,
             @Parameter(description = "작성자 나이대 필터 (다중 선택)",
@@ -167,7 +170,7 @@ public class CompanionController {
             @PageableDefault(size = 20) Pageable pageable
     ) {
         return ResponseEntity.ok(CommonResponse.success(
-                companionService.getAllCompanions(userId, concertId, watchDay, gender, ageGroups, pageable)));
+                companionService.getAllCompanions(userId, concertId, scheduleId, gender, ageGroups, pageable)));
     }
 
 
@@ -221,10 +224,10 @@ public class CompanionController {
     public ResponseEntity<CommonResponse<CompanionResponseDto>> getMyCompanion(
             @AuthenticationPrincipal Long userId,
             @Parameter(description = "콘서트 PK") @RequestParam Long concertId,
-            @Parameter(description = "관람 일차", schema = @Schema(allowableValues = {"DAY1", "DAY2", "DAY3", "DAY4"}))
-            @RequestParam WatchDay watchDay
+            @Parameter(description = "관람할 공연 일정 id(공연 상세의 showtimes[].scheduleId)")
+            @RequestParam Long scheduleId
     ) {
-        return ResponseEntity.ok(CommonResponse.success(companionService.getMyCompanion(userId, concertId, watchDay)));
+        return ResponseEntity.ok(CommonResponse.success(companionService.getMyCompanion(userId, concertId, scheduleId)));
     }
 
 
@@ -271,7 +274,8 @@ public class CompanionController {
 
     //내 동행 프로필 수정
     @Operation(summary = "동행 프로필 수정", description = """
-            내 동행 프로필을 수정합니다.
+            내 동행 프로필을 수정합니다. **공연(concertId)과 관람일(scheduleId)은 바꿀 수 없어 받지 않는다**
+            (보내도 무시). 관람일을 바꾸려면 프로필을 지우고 새로 만든다.
 
             | 필드 | 값 (enum) | 설명 |
             |---|---|---|
@@ -295,7 +299,7 @@ public class CompanionController {
     public ResponseEntity<CommonResponse<CompanionResponseDto>> updateCompanion(
             @AuthenticationPrincipal Long userId,
             @Parameter(description = "동행 프로필 PK") @PathVariable Long id,
-            @Valid @RequestBody CompanionRequestDto requestDto
+            @Valid @RequestBody CompanionUpdateRequestDto requestDto
     ) {
         return ResponseEntity.ok(CommonResponse.success("동행 프로필이 수정되었습니다.",
                 companionService.updateCompanion(userId, id, requestDto)));

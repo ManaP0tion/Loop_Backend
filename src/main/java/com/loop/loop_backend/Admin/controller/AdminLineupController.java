@@ -34,6 +34,8 @@ import java.io.InputStreamReader;
 import java.io.Reader;
 import java.io.UncheckedIOException;
 import java.nio.charset.StandardCharsets;
+import java.time.LocalDate;
+import java.time.format.DateTimeParseException;
 import java.util.ArrayList;
 import java.util.List;
 
@@ -85,10 +87,10 @@ public class AdminLineupController {
     @ApiResponses({
             @ApiResponse(responseCode = "200", description = "추가 성공"),
             @ApiResponse(responseCode = "400",
-                    description = "페스티벌이 아님, 공연 기간 미정, DAY 범위 밖, artistIds와 name을 둘 다 보내거나 둘 다 안 보냄, category에 페스티벌 값",
+                    description = "페스티벌이 아님, 이 공연의 일정이 아닌 scheduleId(날짜 미정 포함), artistIds와 name을 둘 다 보내거나 둘 다 안 보냄, category에 페스티벌 값",
                     content = @Content(examples = @ExampleObject(value = INVALID_INPUT_EXAMPLE))),
             @ApiResponse(responseCode = "404", description = "공연 또는 아티스트 없음"),
-            @ApiResponse(responseCode = "409", description = "같은 DAY에 이미 있는 아티스트",
+            @ApiResponse(responseCode = "409", description = "같은 날(일정)에 이미 있는 아티스트",
                     content = @Content(examples = @ExampleObject(value = DUPLICATE_EXAMPLE)))
     })
     public ResponseEntity<CommonResponse<List<LineupItemResponse>>> add(
@@ -96,29 +98,29 @@ public class AdminLineupController {
             @Parameter(description = "공연 PK") @PathVariable Long concertId,
             @Valid @RequestBody LineupAddRequest body) {
         List<LineupItemResponse> result = lineupService.add(concertId, body);
-        accessLog.log(adminId, req, "ADD_LINEUP", "CONCERT", concertId, "라인업 추가: DAY" + body.day());
+        accessLog.log(adminId, req, "ADD_LINEUP", "CONCERT", concertId, "라인업 추가: 일정 " + body.scheduleId());
         return ResponseEntity.ok(CommonResponse.success(result));
     }
 
     @PutMapping("/{lineupId}/days")
-    @Operation(summary = "출연 DAY 변경",
-            description = "출연 DAY 목록을 통째로 바꾼다. 같은 아티스트는 공연당 항목 하나이고, 셋리스트·투표도 그 항목에 하나다(DAY를 바꿔도 그대로).\n\n" +
-                    "빈 목록이나 공연 기간 밖 DAY는 400. 출연을 없애려면 항목을 삭제한다. " +
+    @Operation(summary = "출연일 변경",
+            description = "출연 일정 목록(scheduleIds)을 통째로 바꾼다. 같은 아티스트는 공연당 항목 하나이고, 셋리스트·투표도 그 항목에 하나다(출연일을 바꿔도 그대로).\n\n" +
+                    "빈 목록이나 이 공연의 일정이 아닌 id는 400. 출연을 없애려면 항목을 삭제한다. " +
                     "아티스트 이름·이미지 수정은 아티스트 관리 화면에서 한다(라인업은 아티스트 값을 그대로 쓴다).")
     @ApiResponses({
             @ApiResponse(responseCode = "200", description = "변경 성공"),
-            @ApiResponse(responseCode = "400", description = "빈 목록, DAY 범위 밖",
+            @ApiResponse(responseCode = "400", description = "빈 목록, 이 공연의 일정이 아닌 id",
                     content = @Content(examples = @ExampleObject(value = INVALID_INPUT_EXAMPLE))),
             @ApiResponse(responseCode = "404", description = "공연 또는 라인업 항목 없음",
                     content = @Content(examples = @ExampleObject(value = NOT_FOUND_EXAMPLE)))
     })
-    public ResponseEntity<CommonResponse<List<LineupItemResponse>>> replaceDays(
+    public ResponseEntity<CommonResponse<List<LineupItemResponse>>> replaceSchedules(
             @AuthenticationPrincipal Long adminId, HttpServletRequest req,
             @Parameter(description = "공연 PK") @PathVariable Long concertId,
             @Parameter(description = "라인업 항목 PK") @PathVariable Long lineupId,
             @Valid @RequestBody LineupPatchRequests.Days body) {
-        List<LineupItemResponse> result = lineupService.replaceDays(concertId, lineupId, body.days());
-        accessLog.log(adminId, req, "UPDATE_LINEUP", "CONCERT", concertId, "라인업 출연 DAY 변경: " + lineupId);
+        List<LineupItemResponse> result = lineupService.replaceSchedules(concertId, lineupId, body.scheduleIds());
+        accessLog.log(adminId, req, "UPDATE_LINEUP", "CONCERT", concertId, "라인업 출연일 변경: " + lineupId);
         return ResponseEntity.ok(CommonResponse.success(result));
     }
 
@@ -246,9 +248,10 @@ public class AdminLineupController {
 
     @PostMapping(value = "/csv", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
     @Operation(summary = "라인업 CSV 업로드",
-            description = "UTF-8(BOM 허용). 헤더: name(필수), day(필수, 숫자), nationality(JP/KR/OVERSEAS, 생략 가능). "
+            description = "UTF-8(BOM 허용). 헤더: name(필수), date(필수, 공연 날짜 yyyy-MM-dd), nationality(JP/KR/OVERSEAS, 생략 가능). "
+                    + "date는 공연에 등록된 일정의 날짜여야 한다 - 등록되지 않은 날짜면 그 행은 실패(다른 날에 붙이지 않는다). "
                     + "이름이 아티스트 DB에 1건 있으면 그 아티스트로 연결하고, 없으면 새로 등록한다. "
-                    + "같은 이름이 여럿이면 그 행은 실패. 이미 같은 DAY에 있으면 건너뛴다(skipped).")
+                    + "같은 이름이 여럿이면 그 행은 실패. 이미 같은 날에 있으면 건너뛴다(skipped).")
     // 트랜잭션은 행마다 lineupService.add가 연다. 여기서 묶으면 한 행의 실패가 rollback-only를 남겨 전체가 500이 된다.
     public ResponseEntity<CommonResponse<LineupCsvResult>> importLineupCsv(
             @AuthenticationPrincipal Long adminId, HttpServletRequest req,
@@ -265,14 +268,14 @@ public class AdminLineupController {
                 BOMInputStream.builder().setInputStream(file.getInputStream()).get(), StandardCharsets.UTF_8)) {
             for (CSVRecord r : format.parse(reader)) {
                 String name = csvColumn(r, "name").trim();
-                String dayStr = csvColumn(r, "day").trim();
+                String dateStr = csvColumn(r, "date").trim();
                 String nat = csvColumn(r, "nationality").trim();
-                if (name.isEmpty() || dayStr.isEmpty()) {
+                if (name.isEmpty() || dateStr.isEmpty()) {
                     failedRows.add(r.getRecordNumber());
                     continue;
                 }
-                int day;
-                try { day = Integer.parseInt(dayStr); } catch (NumberFormatException e) {
+                LocalDate date;
+                try { date = LocalDate.parse(dateStr); } catch (DateTimeParseException e) {
                     failedRows.add(r.getRecordNumber());
                     continue;
                 }
@@ -284,13 +287,15 @@ public class AdminLineupController {
                     }
                 }
                 try {
+                    // 등록되지 않은 공연 날짜면 INVALID_CONCERT_SCHEDULE → 그 행 실패
+                    Long scheduleId = lineupService.scheduleIdOn(concertId, date);
                     // DB에 이름이 1건 → artistIds 모드, 0건 → 직접 입력 모드, 2건 이상 → 실패
                     var found = artistRepository.findAllByName(name);
                     LineupAddRequest addReq;
                     if (found.size() == 1) {
-                        addReq = new LineupAddRequest(day, List.of(found.get(0).getId()), null, null, null);
+                        addReq = new LineupAddRequest(scheduleId, List.of(found.get(0).getId()), null, null, null);
                     } else if (found.isEmpty()) {
-                        addReq = new LineupAddRequest(day, null, name, null, nationality);
+                        addReq = new LineupAddRequest(scheduleId, null, name, null, nationality);
                     } else {
                         failedRows.add(r.getRecordNumber());
                         continue;

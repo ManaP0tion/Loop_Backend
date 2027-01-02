@@ -20,7 +20,6 @@ import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
-import java.time.LocalTime;
 import java.util.List;
 
 /**
@@ -69,8 +68,6 @@ public class ConcertImportService {
                 .title(imp.getTitle())
                 .posterUrl(imp.getPosterUrl())
                 .venue(imp.getVenue())
-                .startDate(imp.getStartDate())
-                .endDate(imp.getEndDate())
                 .price(detail.price())
                 .showtime(detail.showtime())
                 .ticketVendors(detail.ticketVendors())
@@ -84,9 +81,9 @@ public class ConcertImportService {
                 .category(imp.getSuggestedCategory())
                 .build();
 
-        // DAY별 공연 시각 기본값: KOPIS 공연 시간 안내를 날짜의 요일에 맞춰 채운다(못 정한 DAY는 비움). 기간을 모르면 건너뛴다.
-        List<LocalTime> startTimes = KopisShowtimes.startTimesByDay(detail.showtime(), concert.getStartDate(), concert.getEndDate());
-        if (!startTimes.isEmpty()) concert.replaceShowtimes(startTimes);
+        // 공연 일정: KOPIS 기간의 모든 날짜 + 공연 시간 안내로 정한 시각(못 정한 날은 null). 기간을 모르면 날짜 미정.
+        // 시작일·종료일은 Concert가 일정에서 정한다 - 어드민 직접 등록과 같은 replaceSchedules를 쓴다
+        concert.replaceSchedules(KopisShowtimes.schedules(detail.showtime(), imp.getStartDate(), imp.getEndDate()));
         concertRepository.save(concert);
         // 매칭된 아티스트가 있는 단독 공연이면 출연 정보 1건을 만든다(셋리스트 대상)
         performanceSync.sync(concert, false, null);
@@ -104,12 +101,6 @@ public class ConcertImportService {
     @Transactional
     public void reject(Long importId, String reason) {
         findPending(importId).markRejected(reason);
-    }
-
-    /** 공연 삭제 시 호출. 대기열 행이 없는 공연(어드민에서 직접 만든 공연)이면 아무것도 하지 않는다. */
-    @Transactional
-    public void markDeletedByConcert(Long concertId) {
-        importRepository.findByPublishedConcertId(concertId).forEach(ConcertImport::markDeleted);
     }
 
     /**

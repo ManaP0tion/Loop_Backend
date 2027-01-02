@@ -147,13 +147,18 @@ class AiJobDtoTest {
         @Test
         void 날짜는_yyyy_MM_dd_문자열로_나간다() {
             FestivalLineupPayload payload = new FestivalLineupPayload(
-                    200L, "WONDERLIVET 2026", null, LocalDate.of(2026, 11, 20), LocalDate.of(2026, 11, 22), null);
+                    200L, "WONDERLIVET 2026", null, LocalDate.of(2026, 11, 20), LocalDate.of(2026, 11, 22), null,
+                    java.util.List.of(LocalDate.of(2026, 11, 20), LocalDate.of(2026, 11, 22)));
 
             JsonNode json = mapper.valueToTree(payload);
 
             assertThat(json.get("startDate").isTextual()).isTrue();
             assertThat(json.get("startDate").asText()).isEqualTo("2026-11-20");
             assertThat(json.get("endDate").asText()).isEqualTo("2026-11-22");
+            // 실제 공연 날짜 목록도 같은 문자열 형식의 배열
+            assertThat(json.get("showDates").get(0).isTextual()).isTrue();
+            assertThat(json.get("showDates").get(0).asText()).isEqualTo("2026-11-20");
+            assertThat(json.get("showDates").get(1).asText()).isEqualTo("2026-11-22");
         }
 
         @Test
@@ -175,12 +180,14 @@ class AiJobDtoTest {
         @Test
         void 라인업_payload의_별칭_목록도_값이_없으면_빈_목록으로_나간다() {
             FestivalLineupPayload payload = new FestivalLineupPayload(
-                    200L, "WONDERLIVET 2026", null, LocalDate.of(2026, 11, 20), null, null);
+                    200L, "WONDERLIVET 2026", null, LocalDate.of(2026, 11, 20), null, null, null);
 
             JsonNode json = mapper.valueToTree(payload);
 
             assertThat(json.get("titleAliases").isArray()).isTrue();
             assertThat(json.get("titleAliases")).isEmpty();
+            assertThat(json.get("showDates").isArray()).isTrue();
+            assertThat(json.get("showDates")).isEmpty();
         }
 
         @Test
@@ -188,7 +195,7 @@ class AiJobDtoTest {
             SetlistActualPayload payload = new SetlistActualPayload(
                     31L, ConcertCategory.STAGE, "YUURI LIVE 2026 IN SEOUL", null,
                     new AiArtistPayload("Yuuri", null, "유우리", "優里"),
-                    LocalDate.of(2026, 12, 5), LocalDate.of(2026, 12, 6), "인스파이어 아레나", null, null);
+                    LocalDate.of(2026, 12, 5), LocalDate.of(2026, 12, 6), "인스파이어 아레나", null, null, null);
 
             JsonNode json = mapper.valueToTree(payload);
 
@@ -198,6 +205,8 @@ class AiJobDtoTest {
             assertThat(json.get("songs")).isEmpty();
             assertThat(json.get("titleAliases").isArray()).isTrue();
             assertThat(json.get("titleAliases")).isEmpty();
+            assertThat(json.get("showDates").isArray()).isTrue();
+            assertThat(json.get("showDates")).isEmpty();
             assertThat(json.has("expectedSongCount")).isTrue();
             assertThat(json.get("expectedSongCount").isNull()).isTrue();
         }
@@ -207,7 +216,7 @@ class AiJobDtoTest {
             SetlistActualPayload payload = new SetlistActualPayload(
                     31L, ConcertCategory.STAGE, "YUURI LIVE 2026 IN SEOUL", null,
                     new AiArtistPayload("Yuuri", null, "유우리", "優里"), LocalDate.of(2026, 12, 5), null, null, 22,
-                    java.util.List.of(new AiSongPayload(1L, "ドライフラワー", "Dry Flower", "드라이플라워")));
+                    java.util.List.of(new AiSongPayload(1L, "ドライフラワー", "Dry Flower", "드라이플라워")), null);
 
             JsonNode song = mapper.valueToTree(payload).get("songs").get(0);
 

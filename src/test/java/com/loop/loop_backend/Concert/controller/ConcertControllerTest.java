@@ -3,7 +3,9 @@ package com.loop.loop_backend.Concert.controller;
 import com.loop.loop_backend.Concert.dto.CompanionConcertListDto;
 import com.loop.loop_backend.Concert.dto.ConcertPeriod;
 import com.loop.loop_backend.Concert.dto.ConcertSection;
+import com.loop.loop_backend.Concert.dto.ConcertShowtimeDto;
 import com.loop.loop_backend.Concert.dto.ConcertSummaryDto;
+import com.loop.loop_backend.Concert.dto.ConcertSummaryWithShowtimesDto;
 import com.loop.loop_backend.Concert.service.ConcertService;
 import com.loop.loop_backend.common.exception.GlobalExceptionHandler;
 import org.junit.jupiter.api.AfterEach;
@@ -58,9 +60,15 @@ class ConcertControllerTest {
                 .build();
     }
 
+    private ConcertSummaryWithShowtimesDto withShowtimes(long id, String title) {
+        return new ConcertSummaryWithShowtimesDto(summary(id, title), List.of(
+                new ConcertShowtimeDto(101L, 1, java.time.LocalDate.of(2026, 12, 5), java.time.LocalTime.of(18, 0)),
+                new ConcertShowtimeDto(103L, 2, java.time.LocalDate.of(2026, 12, 12), null)));
+    }
+
     @Test
     void 콘서트_단건_조회시_로그인한_사용자ID가_서비스로_전달된다() throws Exception {
-        when(concertService.getConcertById(1L, USER_ID)).thenReturn(summary(1L, "테스트 콘서트"));
+        when(concertService.getConcertById(1L, USER_ID)).thenReturn(withShowtimes(1L, "테스트 콘서트"));
 
         mockMvc.perform(get("/api/concerts/{id}", 1L))
                 .andExpect(status().isOk())
@@ -73,12 +81,28 @@ class ConcertControllerTest {
     @Test
     void 콘서트_단건_조회는_비로그인이어도_userId_null로_서비스가_호출되고_200을_반환한다() throws Exception {
         SecurityContextHolder.clearContext();
-        when(concertService.getConcertById(1L, null)).thenReturn(summary(1L, "테스트 콘서트"));
+        when(concertService.getConcertById(1L, null)).thenReturn(withShowtimes(1L, "테스트 콘서트"));
 
         mockMvc.perform(get("/api/concerts/{id}", 1L))
                 .andExpect(status().isOk());
 
         verify(concertService).getConcertById(1L, null);
+    }
+
+    // 동행 화면 요구사항: 공연 조회는 기존 필드를 그대로(같은 깊이) 두고, 관람일을 고를 공연 일정(showtimes)을 함께 준다
+    @Test
+    void 콘서트_단건_조회는_기존_필드를_그대로_두고_공연_일정을_함께_준다() throws Exception {
+        when(concertService.getConcertById(1L, USER_ID)).thenReturn(withShowtimes(1L, "테스트 콘서트"));
+
+        mockMvc.perform(get("/api/concerts/{id}", 1L))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.concertId").value(1))       // 감싸지 않고 기존 위치 그대로
+                .andExpect(jsonPath("$.data.concert").doesNotExist())
+                .andExpect(jsonPath("$.data.showtimes[0].scheduleId").value(101))
+                .andExpect(jsonPath("$.data.showtimes[0].day").value(1))
+                .andExpect(jsonPath("$.data.showtimes[1].scheduleId").value(103))
+                .andExpect(jsonPath("$.data.showtimes[1].day").value(2))
+                .andExpect(jsonPath("$.data.showtimes[1].startTime").isEmpty());
     }
 
     @Test

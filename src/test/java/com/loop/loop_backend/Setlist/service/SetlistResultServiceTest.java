@@ -25,6 +25,7 @@ import com.loop.loop_backend.User.domain.User;
 import com.loop.loop_backend.User.repository.UserRepository;
 import com.loop.loop_backend.common.exception.BusinessException;
 import com.loop.loop_backend.common.exception.ErrorCode;
+import com.loop.loop_backend.support.ConcertFixtures;
 import jakarta.persistence.EntityManager;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -83,10 +84,10 @@ class SetlistResultServiceTest {
     }
 
     private Concert saveSoloConcert(boolean published) {
-        return concertRepository.save(Concert.builder()
+        return concertRepository.save(ConcertFixtures.period(Concert.builder()
                 .title("YUURI LIVE").category(ConcertCategory.STAGE).artist(yuuri)
-                .published(published).startDate(LocalDate.of(2026, 11, 20)).endDate(LocalDate.of(2026, 11, 20))
-                .build());
+                .published(published)
+                .build(), LocalDate.of(2026, 11, 20), LocalDate.of(2026, 11, 20)));
     }
 
     private Song song(String title, int sortOrder) {
@@ -299,11 +300,10 @@ class SetlistResultServiceTest {
     @DisplayName("페스티벌 헤드라이너도 출연 정보별로 결과를 계산한다")
     void result_WhenFestivalHeadliner_CalculatesPerPerformance() {
         // given
-        Concert festival = concertRepository.save(Concert.builder()
+        Concert festival = concertRepository.save(ConcertFixtures.period(Concert.builder()
                 .title("SUMMER SONIC").category(ConcertCategory.FESTIVAL).published(true)
-                .startDate(LocalDate.of(2026, 11, 20)).endDate(LocalDate.of(2026, 11, 21))
-                .build());
-        Performance headliner = Performance.builder().concert(festival).artist(yuuri).day(1).displayOrder(1).build();
+                .build(), LocalDate.of(2026, 11, 20), LocalDate.of(2026, 11, 21)));
+        Performance headliner = Performance.builder().concert(festival).artist(yuuri).schedule(ConcertFixtures.day(festival, 1)).displayOrder(1).build();
         headliner.changeHeadliner(true);
         performanceRepository.save(headliner);
         voteRepository.save(SetlistVote.builder().performance(headliner).user(me).songs(Set.of(s1)).build());
@@ -380,7 +380,7 @@ class SetlistResultServiceTest {
     // ---------- 공연 단위 내 적중률(페스티벌 헤드라이너 합산) ----------
 
     private Performance headliner(Concert festival, Artist artist, int order) {
-        Performance p = Performance.builder().concert(festival).artist(artist).day(1).displayOrder(order).build();
+        Performance p = Performance.builder().concert(festival).artist(artist).schedule(ConcertFixtures.day(festival, 1)).displayOrder(order).build();
         p.changeHeadliner(true);
         return performanceRepository.save(p);
     }
@@ -401,9 +401,9 @@ class SetlistResultServiceTest {
     @DisplayName("페스티벌 내 적중률은 투표한 헤드라이너의 적중 곡 수 합 ÷ 실제 곡 수 합이고, 실제 셋리스트 없는 아티스트는 뺀다")
     void concertResult_WithSeveralHeadliners_SumsHitsOverSumOfActualSongs() {
         // given: Yuuri 실제 3곡, Vaundy 실제 2곡, Aimer 실제 셋리스트 없음
-        Concert festival = concertRepository.save(Concert.builder()
-                .title("SUMMER SONIC").category(ConcertCategory.FESTIVAL).published(true)
-                .startDate(LocalDate.of(2026, 11, 20)).endDate(LocalDate.of(2026, 11, 21)).build());
+        Concert festival = concertRepository.save(ConcertFixtures.period(Concert.builder()
+                .title("SUMMER SONIC").category(ConcertCategory.FESTIVAL).published(true).build(),
+                LocalDate.of(2026, 11, 20), LocalDate.of(2026, 11, 21)));
         Artist vaundy = artistRepository.save(Artist.builder().name("Vaundy").build());
         Artist aimer = artistRepository.save(Artist.builder().name("Aimer").build());
         Performance p1 = headliner(festival, yuuri, 1);

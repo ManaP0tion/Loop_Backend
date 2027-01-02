@@ -7,6 +7,7 @@ import com.loop.loop_backend.User.domain.AuthProvider;
 import com.loop.loop_backend.User.domain.Gender;
 import com.loop.loop_backend.User.domain.Status;
 import com.loop.loop_backend.User.domain.User;
+import com.loop.loop_backend.support.ConcertFixtures;
 import jakarta.persistence.EntityManager;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -49,12 +50,10 @@ class ConcertScrapRepositoryTest {
     }
 
     private Concert persistConcert(String title, LocalDate startDate, LocalDate endDate) {
-        Concert concert = Concert.builder()
+        Concert concert = ConcertFixtures.period(Concert.builder()
                 .title(title)
                 .category(ConcertCategory.STAGE)
-                .startDate(startDate)
-                .endDate(endDate)
-                .build();
+                .build(), startDate, endDate);
         entityManager.persist(concert);
         return concert;
     }

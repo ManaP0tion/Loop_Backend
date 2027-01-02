@@ -4,6 +4,8 @@ import com.loop.loop_backend.Artist.domain.Artist;
 import com.loop.loop_backend.Artist.domain.Nationality;
 import com.loop.loop_backend.Artist.dto.ArtistResponseDto;
 import com.loop.loop_backend.Artist.repository.ArtistRepository;
+import com.loop.loop_backend.Concert.repository.ConcertRepository;
+import com.loop.loop_backend.Concert.service.ConcertDeletionService;
 import com.loop.loop_backend.Song.Repository.SongRepository;
 import com.loop.loop_backend.infra.itunes.ItunesClient;
 import jakarta.persistence.EntityManager;
@@ -30,7 +32,8 @@ class ArtistSearchTest {
 
     @BeforeEach
     void setUp() {
-        service = new ArtistServiceImpl(artistRepository, mock(ItunesClient.class), mock(SongRepository.class));
+        service = new ArtistServiceImpl(artistRepository, mock(ItunesClient.class), mock(SongRepository.class),
+                mock(ConcertRepository.class), mock(ConcertDeletionService.class));
         save("YOASOBI", "요아소비", Nationality.JP);
         save("Yuuri", "유우리", Nationality.JP);
         save("YB", "윤도현밴드", Nationality.KR);

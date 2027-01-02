@@ -3,6 +3,7 @@ package com.loop.loop_backend.Lineup.service;
 import com.loop.loop_backend.Artist.domain.Artist;
 import com.loop.loop_backend.Artist.repository.ArtistRepository;
 import com.loop.loop_backend.Concert.domain.Concert;
+import com.loop.loop_backend.Concert.domain.ConcertSchedule;
 import com.loop.loop_backend.Concert.repository.ConcertRepository;
 import com.loop.loop_backend.Lineup.dto.LineupItemResponse;
 import com.loop.loop_backend.Lineup.dto.LineupAddRequest;
@@ -12,16 +13,18 @@ import com.loop.loop_backend.Performance.domain.Performance;
 import com.loop.loop_backend.Performance.repository.PerformanceRepository;
 import com.loop.loop_backend.Setlist.service.SetlistDataGuard;
 import com.loop.loop_backend.common.exception.BusinessException;
+import com.loop.loop_backend.common.exception.ConstraintViolations;
 import com.loop.loop_backend.common.exception.ErrorCode;
 import lombok.RequiredArgsConstructor;
+import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.time.LocalDate;
 import java.util.Comparator;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
-import java.util.stream.IntStream;
 import java.util.Map;
 import java.util.function.Function;
 import java.util.stream.Collectors;
@@ -30,7 +33,7 @@ import java.util.stream.Collectors;
  * 라인업 관리(AD-04, BE-13)와 유저용 조회(BE-14).
  * 관리자 변경은 모두 즉시 저장되고, 화면을 다시 그리기 쉽게 항상 공연의 라인업 전체를 돌려준다.
  * 라인업 항목 = 페스티벌의 출연 정보(Performance). lineupId는 performanceId와 같다.
- * 페스티벌 여부·DAY 범위 검사는 Performance 엔티티가 한다(위반 시 400).
+ * 출연일은 공연 일정 id로 받는다. 이 공연의 일정이 아니면 400(INVALID_CONCERT_SCHEDULE), 페스티벌 여부는 Performance가 검사한다(400).
  * 셋리스트·투표가 붙은 항목은 삭제·셋리 투표 대상에서 빼기(헤드라이너 해제·셋리 투표 끄기)를 막는다(409).
  * 셋리 투표 대상 = 헤드라이너(자동 포함) + 셋리 투표를 켠 아티스트, 공연당 최대 3명 - 유저 화면의 셋리 투표 칩 수와 같다.
  */
@@ -63,8 +66,8 @@ public class LineupService {
         if (!concert.isFestival()) {
             return new LineupResponse(List.of(), List.of(), List.of());
         }
-        List<LineupResponse.Day> days = IntStream.rangeClosed(1, Performance.dayCount(concert))
-                .mapToObj(day -> new LineupResponse.Day(day, concert.getStartDate().plusDays(day - 1)))
+        List<LineupResponse.Day> days = concert.getSchedules().stream()
+                .map(s -> new LineupResponse.Day(s.getId(), concert.dayOf(s), s.getDate()))
                 .toList();
         List<LineupItemResponse> artists = currentList(concertId);
         List<LineupResponse.SetlistVoteArtist> setlistVoteArtists = artists.stream()
@@ -83,12 +86,13 @@ public class LineupService {
     }
 
     /**
-     * DB 선택(artistIds) 또는 직접 입력(name) 중 하나. 공연에 이미 있는 아티스트면 출연 DAY만 늘리고(셋리스트·투표는 아티스트당 하나),
+     * DB 선택(artistIds) 또는 직접 입력(name) 중 하나. 공연에 이미 있는 아티스트면 출연일만 늘리고(셋리스트·투표는 아티스트당 하나),
      * 새 아티스트는 요청 순서대로 맨 뒤에 붙는다.
      */
     @Transactional
     public List<LineupItemResponse> add(Long concertId, LineupAddRequest req) {
         Concert concert = findConcert(concertId);
+        ConcertSchedule schedule = scheduleOf(concert, req.scheduleId());
         List<Artist> artists = artistsToAdd(req);
         Map<Long, Performance> existing = new HashMap<>();
         for (Artist artist : artists) {
@@ -96,9 +100,9 @@ public class LineupService {
                     .ifPresent(p -> existing.put(artist.getId(), p));
         }
 
-        // 하나라도 그 DAY에 이미 있으면 아무것도 넣지 않는다
+        // 하나라도 그날에 이미 있으면 아무것도 넣지 않는다
         for (Performance performance : existing.values()) {
-            if (performance.hasDay(req.day())) {
+            if (performance.hasSchedule(schedule.getId())) {
                 throw new BusinessException(ErrorCode.DUPLICATE_LINEUP);
             }
         }
@@ -106,23 +110,35 @@ public class LineupService {
         for (Artist artist : artists) {
             Performance performance = existing.get(artist.getId());
             if (performance != null) {
-                performance.addDay(req.day());
+                performance.addSchedule(schedule);
             } else {
                 performanceRepository.save(Performance.builder()
-                        .concert(concert).artist(artist).day(req.day()).displayOrder(++order)
+                        .concert(concert).artist(artist).schedule(schedule).displayOrder(++order)
                         .build());
             }
         }
-        performanceRepository.flush();
+        flushSchedulesStillThere();
         return currentList(concertId);
     }
 
-    /** 출연 DAY 목록 통째 교체. 빈 목록·범위 밖 DAY는 400(Performance가 검사). 셋리스트·투표는 그대로 남는다. */
+    /** 출연 일정 통째 교체. 빈 목록은 400(Performance), 이 공연의 일정이 아닌 id는 400. 셋리스트·투표는 그대로 남는다. */
     @Transactional
-    public List<LineupItemResponse> replaceDays(Long concertId, Long lineupId, List<Integer> days) {
-        findLineup(concertId, lineupId).replaceDays(days);
-        performanceRepository.flush();
+    public List<LineupItemResponse> replaceSchedules(Long concertId, Long lineupId, List<Long> scheduleIds) {
+        Performance lineup = findLineup(concertId, lineupId);
+        Concert concert = lineup.getConcert();
+        lineup.replaceSchedules(scheduleIds.stream().distinct().map(id -> scheduleOf(concert, id)).toList());
+        flushSchedulesStillThere();
         return currentList(concertId);
+    }
+
+    /** CSV 가져오기용: 공연에 등록된 날짜의 일정 id. 등록되지 않은 날짜면 400 - 다른 날에 붙이지 않는다. */
+    @Transactional(readOnly = true)
+    public Long scheduleIdOn(Long concertId, LocalDate date) {
+        return findConcert(concertId).getSchedules().stream()
+                .filter(s -> s.getDate().equals(date))
+                .findFirst()
+                .map(ConcertSchedule::getId)
+                .orElseThrow(() -> new BusinessException(ErrorCode.INVALID_CONCERT_SCHEDULE));
     }
 
     @Transactional
@@ -212,15 +228,33 @@ public class LineupService {
     }
 
     /**
-     * 동행 프로필 '꼭 보고 싶은 무대' 검증(NO.27). 고른 라인업 항목이 모두 이 공연 소속이고 그 DAY에 출연해야 한다.
-     * 아무것도 안 골랐으면 통과(미선택 허용). 다른 DAY·다른 공연·없는 항목이 섞이면 400.
+     * 동행 프로필 '꼭 보고 싶은 무대' 검증(NO.27). 고른 라인업 항목이 모두 이 공연 소속이고 그날(관람 일정)에 출연해야 한다.
+     * 아무것도 안 골랐으면 통과(미선택 허용). 다른 날·다른 공연·없는 항목이 섞이면 400.
      */
     @Transactional(readOnly = true)
-    public void validateStages(Long concertId, int day, List<Long> lineupIds) {
+    public void validateStages(Long concertId, Long scheduleId, List<Long> lineupIds) {
         if (lineupIds == null || lineupIds.isEmpty()) return;
         List<Long> ids = lineupIds.stream().distinct().toList();
-        if (performanceRepository.countByIdInAndConcertIdAndDay(ids, concertId, day) != ids.size()) {
-            throw new IllegalArgumentException("이 공연·DAY 라인업에 없는 무대가 있다");
+        if (performanceRepository.countByIdInAndConcertIdAndScheduleId(ids, concertId, scheduleId) != ids.size()) {
+            throw new IllegalArgumentException("이 공연·관람일 라인업에 없는 무대가 있다");
+        }
+    }
+
+    /** 이 공연의 일정. 다른 공연의 일정·없는 일정(날짜 미정 포함)이면 400. */
+    private static ConcertSchedule scheduleOf(Concert concert, Long scheduleId) {
+        return concert.findSchedule(scheduleId)
+                .orElseThrow(() -> new BusinessException(ErrorCode.INVALID_CONCERT_SCHEDULE));
+    }
+
+    /** 확인한 일정이 그사이 지워졌으면 연결 INSERT가 FK에 걸린다 - 고른 일정이 없다는 400으로 응답한다. */
+    private void flushSchedulesStillThere() {
+        try {
+            performanceRepository.flush();
+        } catch (DataIntegrityViolationException e) {
+            if (ConstraintViolations.violated(e, Performance.FK_SCHEDULE)) {
+                throw new BusinessException(ErrorCode.INVALID_CONCERT_SCHEDULE);
+            }
+            throw e;
         }
     }
 

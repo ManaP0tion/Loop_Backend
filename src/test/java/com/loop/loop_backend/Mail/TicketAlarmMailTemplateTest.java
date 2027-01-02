@@ -6,6 +6,7 @@ import com.loop.loop_backend.Concert.domain.TicketVendorInfo;
 import com.loop.loop_backend.Mail.dto.TicketAlarmMail;
 import com.loop.loop_backend.Mail.dto.TicketAlarmTiming;
 import com.loop.loop_backend.TicketAlarm.domain.TicketAlarmType;
+import com.loop.loop_backend.support.ConcertFixtures;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.test.util.ReflectionTestUtils;
@@ -44,13 +45,11 @@ class TicketAlarmMailTemplateTest {
     }
 
     private Concert concert() {
-        Concert concert = Concert.builder()
+        Concert concert = ConcertFixtures.period(Concert.builder()
                 .title("YUURI LIVE")
                 .category(ConcertCategory.STAGE)
-                .startDate(LocalDate.of(2026, 12, 24))
-                .endDate(LocalDate.of(2026, 12, 25))
                 .venue("잠실 실내체육관")
-                .build();
+                .build(), LocalDate.of(2026, 12, 24), LocalDate.of(2026, 12, 25));
         ReflectionTestUtils.setField(concert, "id", 42L);
         return concert;
     }
@@ -137,8 +136,8 @@ class TicketAlarmMailTemplateTest {
     @Test
     @DisplayName("오전 오픈과 하루짜리 공연도 같은 형식으로 보여준다")
     void morningOpenAndSingleDayConcert() {
-        Concert oneDay = Concert.builder().title("하루 공연").category(ConcertCategory.STAGE)
-                .startDate(LocalDate.of(2026, 12, 24)).endDate(LocalDate.of(2026, 12, 24)).build();
+        Concert oneDay = ConcertFixtures.period(Concert.builder().title("하루 공연").category(ConcertCategory.STAGE).build(),
+                LocalDate.of(2026, 12, 24), LocalDate.of(2026, 12, 24));
         TicketAlarmMail mail = TicketAlarmMail.of(oneDay, TicketAlarmType.GENERAL_SALE,
                 LocalDateTime.of(2026, 12, 3, 10, 30), List.of());
 

@@ -29,8 +29,9 @@ public record PreviousActualSetlistResponse(
     public static PreviousActualSetlistResponse of(Setlist setlist, List<SetlistSong> songList) {
         Performance performance = setlist.getPerformance();
         Concert concert = performance.getConcert();
-        LocalDate performedOn = concert.getStartDate() == null ? null
-                : concert.getStartDate().plusDays(performance.getDays().first() - 1L);
+        // 페스티벌은 그 아티스트의 첫 출연일, 단독 공연(출연 일정 연결 없음)은 공연 첫날. 날짜 미정이면 null
+        List<LocalDate> showDates = performance.showDates();
+        LocalDate performedOn = showDates.isEmpty() ? concert.getStartDate() : showDates.get(0);
         String venueName = concert.getLinkedVenue() != null ? concert.getLinkedVenue().getName() : concert.getVenue();
         List<SetlistSongResponse> songs = new ArrayList<>();
         for (SetlistSong song : songList) {

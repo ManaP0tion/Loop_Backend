@@ -4,7 +4,7 @@ import com.fasterxml.jackson.annotation.JsonFormat;
 import com.loop.loop_backend.Concert.domain.CompanionStatus;
 import com.loop.loop_backend.Concert.domain.Concert;
 import com.loop.loop_backend.Concert.domain.ConcertCategory;
-import com.loop.loop_backend.Concert.domain.ConcertShowtime;
+import com.loop.loop_backend.Concert.domain.ConcertSchedule;
 import com.loop.loop_backend.Concert.domain.ticket.ConcertGeneralSale;
 import com.loop.loop_backend.Concert.domain.ticket.ConcertPresale;
 import com.loop.loop_backend.Performance.domain.Performance;
@@ -15,8 +15,6 @@ import java.time.LocalDateTime;
 import java.time.LocalTime;
 import java.util.ArrayList;
 import java.util.List;
-import java.util.Map;
-import java.util.stream.Collectors;
 
 /** 관리자 공연 상세(수정 화면용). 관리자 입력 항목을 모두 담는다. */
 @Schema(description = "관리자 공연 상세")
@@ -40,15 +38,15 @@ public record AdminConcertDetailResponse(
         @Schema(description = "포스터 URL", types = {"string", "null"})
         String posterUrl,
 
-        @Schema(description = "공연 시작일", types = {"string", "null"})
+        @Schema(description = "공연 시작일 = 공연 일정의 첫날(읽기 전용, 일정에서 계산). 날짜 미정이면 null", types = {"string", "null"})
         LocalDate startDate,
 
-        @Schema(description = "공연 종료일", types = {"string", "null"})
+        @Schema(description = "공연 종료일 = 공연 일정의 마지막 날(읽기 전용, 일정에서 계산). 날짜 미정이면 null", types = {"string", "null"})
         LocalDate endDate,
 
-        @Schema(description = "DAY별 공연 시각. 기간의 모든 DAY가 순서대로 나오고, 미정인 DAY는 startTime이 null. 기간이 없으면 빈 목록",
+        @Schema(description = "공연 일정. 날짜순이고 DAY 번호도 날짜순(이어지지 않은 날짜도 DAY가 이어진다). 날짜 미정이면 빈 목록",
                 requiredMode = Schema.RequiredMode.REQUIRED)
-        List<Showtime> showtimes,
+        List<Schedule> schedules,
 
         @Schema(description = "연결된 공연장. 없으면 null", types = {"object", "null"})
         VenueSummary venue,
@@ -96,10 +94,12 @@ public record AdminConcertDetailResponse(
         List<TicketSaleResponse> generalSales
 ) {
 
-    @Schema(description = "DAY별 공연 시각")
-    public record Showtime(
-            @Schema(description = "DAY 번호(1부터)") int day,
-            @Schema(description = "날짜") LocalDate date,
+    @Schema(description = "공연 일정 한 건")
+    public record Schedule(
+            @Schema(description = "공연 일정 id. 수정해도 날짜가 같으면 유지된다", requiredMode = Schema.RequiredMode.REQUIRED)
+            Long scheduleId,
+            @Schema(description = "DAY 번호(1부터, 날짜순)", requiredMode = Schema.RequiredMode.REQUIRED) int day,
+            @Schema(description = "날짜", requiredMode = Schema.RequiredMode.REQUIRED) LocalDate date,
             @Schema(description = "시작 시각(HH:mm). 미정이면 null", types = {"string", "null"})
             @JsonFormat(pattern = "HH:mm") LocalTime startTime) {
     }
@@ -118,7 +118,7 @@ public record AdminConcertDetailResponse(
         return new AdminConcertDetailResponse(
                 c.getId(), c.getKopisId(), c.getCategory(), c.getTitle(),
                 List.copyOf(c.getTitleAliases()), c.getPosterUrl(), c.getStartDate(), c.getEndDate(),
-                showtimesByDay(c),
+                schedules(c),
                 c.getLinkedVenue() == null ? null : new VenueSummary(
                         c.getLinkedVenue().getId(), c.getLinkedVenue().getName(), c.getLinkedVenue().getAddress()),
                 c.getArtist() == null ? List.of() : List.of(new ArtistSummary(c.getArtist().getId(), c.getArtist().getName())),
@@ -130,16 +130,13 @@ public record AdminConcertDetailResponse(
                 TicketSaleResponse.fromPresales(presales), TicketSaleResponse.fromGeneralSales(generalSales));
     }
 
-    /** 기간의 DAY를 모두 채운다 - 시각이 저장되지 않은 DAY도 빠지지 않게(화면이 이 목록으로 입력칸을 그린다). */
-    private static List<Showtime> showtimesByDay(Concert c) {
-        if (c.getStartDate() == null || c.getEndDate() == null) return List.of();
-        Map<LocalDate, LocalTime> saved = c.getShowtimes().stream()
-                .filter(s -> s.getStartTime() != null)
-                .collect(Collectors.toMap(ConcertShowtime::getDate, ConcertShowtime::getStartTime, (a, b) -> a));
-        List<Showtime> result = new ArrayList<>();
-        int day = 1;
-        for (LocalDate date = c.getStartDate(); !date.isAfter(c.getEndDate()); date = date.plusDays(1)) {
-            result.add(new Showtime(day++, date, saved.get(date)));
+    /** 저장된 일정 그대로(Concert가 날짜순으로 유지한다). DAY 번호는 목록 순서. */
+    private static List<Schedule> schedules(Concert c) {
+        List<ConcertSchedule> schedules = c.getSchedules();
+        List<Schedule> result = new ArrayList<>(schedules.size());
+        for (int i = 0; i < schedules.size(); i++) {
+            ConcertSchedule s = schedules.get(i);
+            result.add(new Schedule(s.getId(), i + 1, s.getDate(), s.getStartTime()));
         }
         return result;
     }

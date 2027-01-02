@@ -3,7 +3,6 @@ package com.loop.loop_backend.CompanionPost.repository;
 import com.loop.loop_backend.Block.domain.Block;
 import com.loop.loop_backend.CompanionPost.domain.CompanionActivity;
 import com.loop.loop_backend.CompanionPost.domain.CompanionPost;
-import com.loop.loop_backend.CompanionPost.domain.WatchDay;
 import com.loop.loop_backend.Concert.domain.Concert;
 import com.loop.loop_backend.Concert.domain.ConcertCategory;
 import com.loop.loop_backend.User.domain.AgeGroup;
@@ -12,6 +11,7 @@ import com.loop.loop_backend.User.domain.Gender;
 import com.loop.loop_backend.User.domain.Status;
 import com.loop.loop_backend.User.domain.User;
 import com.loop.loop_backend.common.time.ExpiryCutoff;
+import com.loop.loop_backend.support.ConcertFixtures;
 import jakarta.persistence.EntityManager;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -38,10 +38,10 @@ class CompanionPostRepositoryTest {
 
     @BeforeEach
     void setUpConcert() {
-        concert = Concert.builder()
+        concert = ConcertFixtures.scheduled(Concert.builder()
                 .title("테스트 콘서트")
                 .category(ConcertCategory.STAGE)
-                .build();
+                .build(), LocalDate.now().plusYears(1)); // 만료되지 않는 관람일
         entityManager.persist(concert);
     }
 
@@ -70,7 +70,7 @@ class CompanionPostRepositoryTest {
         entityManager.persist(CompanionPost.builder()
                 .user(owner)
                 .concert(concert)
-                .watchDay(WatchDay.DAY1)
+                .schedule(ConcertFixtures.day(concert, 1))
                 .activities(activities)
                 .sameGenderOnly(sameGenderOnly)
                 .build());
@@ -86,7 +86,7 @@ class CompanionPostRepositoryTest {
 
         Specification<CompanionPost> spec = Specification.allOf(
                 CompanionPostSpecifications.concertIdEquals(concert.getId()),
-                CompanionPostSpecifications.watchDayEquals(WatchDay.DAY1),
+                CompanionPostSpecifications.scheduleIdEquals(ConcertFixtures.day(concert, 1).getId()),
                 CompanionPostSpecifications.doesNotHaveActivity(CompanionActivity.CONCERT));
 
         List<CompanionPost> result = companionPostRepository.findAll(spec);
@@ -105,7 +105,7 @@ class CompanionPostRepositoryTest {
 
         Specification<CompanionPost> spec = Specification.allOf(
                 CompanionPostSpecifications.concertIdEquals(concert.getId()),
-                CompanionPostSpecifications.watchDayEquals(WatchDay.DAY1),
+                CompanionPostSpecifications.scheduleIdEquals(ConcertFixtures.day(concert, 1).getId()),
                 CompanionPostSpecifications.respectsSameGenderOnly(Gender.FEMALE));
 
         List<CompanionPost> result = companionPostRepository.findAll(spec);
@@ -122,7 +122,7 @@ class CompanionPostRepositoryTest {
 
         Specification<CompanionPost> spec = Specification.allOf(
                 CompanionPostSpecifications.concertIdEquals(concert.getId()),
-                CompanionPostSpecifications.watchDayEquals(WatchDay.DAY1),
+                CompanionPostSpecifications.scheduleIdEquals(ConcertFixtures.day(concert, 1).getId()),
                 CompanionPostSpecifications.respectsSameGenderOnly(Gender.MALE));
 
         List<CompanionPost> result = companionPostRepository.findAll(spec);
@@ -140,7 +140,7 @@ class CompanionPostRepositoryTest {
         CompanionPost hiddenPost = CompanionPost.builder()
                 .user(hiddenUser)
                 .concert(concert)
-                .watchDay(WatchDay.DAY1)
+                .schedule(ConcertFixtures.day(concert, 1))
                 .activities(Set.of(CompanionActivity.CONCERT))
                 .build();
         hiddenPost.toggleVisible(false);
@@ -149,7 +149,7 @@ class CompanionPostRepositoryTest {
 
         Specification<CompanionPost> spec = Specification.allOf(
                 CompanionPostSpecifications.concertIdEquals(concert.getId()),
-                CompanionPostSpecifications.watchDayEquals(WatchDay.DAY1),
+                CompanionPostSpecifications.scheduleIdEquals(ConcertFixtures.day(concert, 1).getId()),
                 CompanionPostSpecifications.isVisible());
 
         List<CompanionPost> result = companionPostRepository.findAll(spec);
@@ -170,7 +170,7 @@ class CompanionPostRepositoryTest {
 
         Specification<CompanionPost> spec = Specification.allOf(
                 CompanionPostSpecifications.concertIdEquals(concert.getId()),
-                CompanionPostSpecifications.watchDayEquals(WatchDay.DAY1),
+                CompanionPostSpecifications.scheduleIdEquals(ConcertFixtures.day(concert, 1).getId()),
                 CompanionPostSpecifications.hasNoBlockRelationWith(me.getId()));
 
         List<CompanionPost> result = companionPostRepository.findAll(spec);
@@ -191,7 +191,7 @@ class CompanionPostRepositoryTest {
 
         Specification<CompanionPost> spec = Specification.allOf(
                 CompanionPostSpecifications.concertIdEquals(concert.getId()),
-                CompanionPostSpecifications.watchDayEquals(WatchDay.DAY1),
+                CompanionPostSpecifications.scheduleIdEquals(ConcertFixtures.day(concert, 1).getId()),
                 CompanionPostSpecifications.hasNoBlockRelationWith(me.getId()));
 
         List<CompanionPost> result = companionPostRepository.findAll(spec);
@@ -211,7 +211,7 @@ class CompanionPostRepositoryTest {
 
         Specification<CompanionPost> spec = Specification.allOf(
                 CompanionPostSpecifications.concertIdEquals(concert.getId()),
-                CompanionPostSpecifications.watchDayEquals(WatchDay.DAY1),
+                CompanionPostSpecifications.scheduleIdEquals(ConcertFixtures.day(concert, 1).getId()),
                 CompanionPostSpecifications.authorNotWithdrawn());
 
         List<CompanionPost> result = companionPostRepository.findAll(spec);
@@ -230,7 +230,7 @@ class CompanionPostRepositoryTest {
 
         Specification<CompanionPost> spec = Specification.allOf(
                 CompanionPostSpecifications.concertIdEquals(concert.getId()),
-                CompanionPostSpecifications.watchDayEquals(WatchDay.DAY1),
+                CompanionPostSpecifications.scheduleIdEquals(ConcertFixtures.day(concert, 1).getId()),
                 CompanionPostSpecifications.authorGenderEquals(Gender.MALE));
 
         List<CompanionPost> result = companionPostRepository.findAll(spec);
@@ -249,7 +249,7 @@ class CompanionPostRepositoryTest {
 
         Specification<CompanionPost> spec = Specification.allOf(
                 CompanionPostSpecifications.concertIdEquals(concert.getId()),
-                CompanionPostSpecifications.watchDayEquals(WatchDay.DAY1),
+                CompanionPostSpecifications.scheduleIdEquals(ConcertFixtures.day(concert, 1).getId()),
                 CompanionPostSpecifications.ageGroupIn(List.of(AgeGroup.THIRTY_TO_THIRTY_FOUR)));
 
         List<CompanionPost> result = companionPostRepository.findAll(spec);
@@ -270,7 +270,7 @@ class CompanionPostRepositoryTest {
 
         Specification<CompanionPost> spec = Specification.allOf(
                 CompanionPostSpecifications.concertIdEquals(concert.getId()),
-                CompanionPostSpecifications.watchDayEquals(WatchDay.DAY1),
+                CompanionPostSpecifications.scheduleIdEquals(ConcertFixtures.day(concert, 1).getId()),
                 CompanionPostSpecifications.ageGroupIn(
                         List.of(AgeGroup.TWENTY_FIVE_TO_TWENTY_NINE, AgeGroup.THIRTY_FIVE_TO_THIRTY_NINE)));
 
@@ -290,7 +290,7 @@ class CompanionPostRepositoryTest {
 
         Specification<CompanionPost> spec = Specification.allOf(
                 CompanionPostSpecifications.concertIdEquals(concert.getId()),
-                CompanionPostSpecifications.watchDayEquals(WatchDay.DAY1),
+                CompanionPostSpecifications.scheduleIdEquals(ConcertFixtures.day(concert, 1).getId()),
                 CompanionPostSpecifications.userIdNotEquals(me.getId()));
 
         List<CompanionPost> result = companionPostRepository.findAll(spec);
@@ -309,7 +309,7 @@ class CompanionPostRepositoryTest {
 
         Specification<CompanionPost> spec = Specification.allOf(
                 CompanionPostSpecifications.concertIdEquals(concert.getId()),
-                CompanionPostSpecifications.watchDayEquals(WatchDay.DAY1),
+                CompanionPostSpecifications.scheduleIdEquals(ConcertFixtures.day(concert, 1).getId()),
                 CompanionPostSpecifications.ageGroupIn(List.of(AgeGroup.ANY)));
 
         List<CompanionPost> result = companionPostRepository.findAll(spec);
@@ -338,7 +338,7 @@ class CompanionPostRepositoryTest {
         CompanionPost hiddenPost = CompanionPost.builder()
                 .user(hidden)
                 .concert(concert)
-                .watchDay(WatchDay.DAY1)
+                .schedule(ConcertFixtures.day(concert, 1))
                 .activities(Set.of(CompanionActivity.CONCERT))
                 .build();
         hiddenPost.toggleVisible(false);
@@ -383,7 +383,7 @@ class CompanionPostRepositoryTest {
         CompanionPost hiddenPost = CompanionPost.builder()
                 .user(hidden)
                 .concert(concert)
-                .watchDay(WatchDay.DAY1)
+                .schedule(ConcertFixtures.day(concert, 1))
                 .activities(Set.of(CompanionActivity.CONCERT))
                 .build();
         hiddenPost.toggleVisible(false);
@@ -416,7 +416,7 @@ class CompanionPostRepositoryTest {
         CompanionPost myPost = CompanionPost.builder()
                 .user(me)
                 .concert(concert)
-                .watchDay(WatchDay.DAY1)
+                .schedule(ConcertFixtures.day(concert, 1))
                 .activities(Set.of(CompanionActivity.CONCERT))
                 .build();
         myPost.toggleVisible(false);
@@ -442,7 +442,7 @@ class CompanionPostRepositoryTest {
         User author = persistUser("exp1", Gender.MALE, 25);
         LocalDate cutoff = LocalDate.now();
         Concert pastConcert = persistConcert(cutoff.minusDays(1));
-        persistCompanionPostFor(author, pastConcert, WatchDay.DAY1);
+        persistCompanionPostFor(author, pastConcert, 1);
         entityManager.flush();
 
         Specification<CompanionPost> spec = Specification.allOf(
@@ -459,8 +459,8 @@ class CompanionPostRepositoryTest {
         LocalDate cutoff = LocalDate.now();
         Concert todayConcert = persistConcert(cutoff);
         Concert futureConcert = persistConcert(cutoff.plusDays(5));
-        persistCompanionPostFor(todayAuthor, todayConcert, WatchDay.DAY1);
-        persistCompanionPostFor(futureAuthor, futureConcert, WatchDay.DAY1);
+        persistCompanionPostFor(todayAuthor, todayConcert, 1);
+        persistCompanionPostFor(futureAuthor, futureConcert, 1);
         entityManager.flush();
 
         assertThat(companionPostRepository.count(CompanionPostSpecifications.watchDayNotExpired(cutoff)))
@@ -468,12 +468,12 @@ class CompanionPostRepositoryTest {
     }
 
     @Test
-    void DAY2_프로필의_관람일은_콘서트_시작일_다음날로_계산된다() {
+    void DAY2_프로필의_관람일은_두번째_공연_일정의_날짜다() {
         User author = persistUser("exp4", Gender.MALE, 25);
         LocalDate cutoff = LocalDate.now();
-        // 콘서트가 컷오프 하루 전 시작 -> DAY2 관람일은 컷오프 당일 -> 아직 지나지 않음
-        Concert concert = persistConcert(cutoff.minusDays(1));
-        persistCompanionPostFor(author, concert, WatchDay.DAY2);
+        // 첫날이 컷오프 하루 전 -> DAY2(컷오프 당일) 관람일은 아직 지나지 않음
+        Concert concert = persistConcert(cutoff.minusDays(1), cutoff);
+        persistCompanionPostFor(author, concert, 2);
         entityManager.flush();
 
         Specification<CompanionPost> spec = Specification.allOf(
@@ -484,17 +484,21 @@ class CompanionPostRepositoryTest {
     }
 
     @Test
-    void 콘서트_날짜가_미정이면_관람일이_지난_것으로_취급하지_않는다() {
-        User author = persistUser("exp5", Gender.MALE, 25);
-        Concert undatedConcert = persistConcert(null);
-        persistCompanionPostFor(author, undatedConcert, WatchDay.DAY1);
+    void 이어지지_않은_공연은_관람일마다_그_일정_날짜로_만료를_가린다() {
+        User day1Author = persistUser("exp5", Gender.MALE, 25);
+        User day2Author = persistUser("exp7", Gender.MALE, 25);
+        LocalDate cutoff = LocalDate.now();
+        // DAY1은 열흘 전(지남), DAY2는 일주일 뒤(남음) - 시작일 + 1일(9일 전)이 아니라 실제 날짜로 본다
+        Concert concert = persistConcert(cutoff.minusDays(10), cutoff.plusDays(7));
+        persistCompanionPostFor(day1Author, concert, 1);
+        persistCompanionPostFor(day2Author, concert, 2);
         entityManager.flush();
 
-        Specification<CompanionPost> spec = Specification.allOf(
-                CompanionPostSpecifications.concertIdEquals(undatedConcert.getId()),
-                CompanionPostSpecifications.watchDayNotExpired(LocalDate.now()));
+        List<CompanionPost> alive = companionPostRepository.findAll(Specification.allOf(
+                CompanionPostSpecifications.concertIdEquals(concert.getId()),
+                CompanionPostSpecifications.watchDayNotExpired(cutoff)));
 
-        assertThat(companionPostRepository.count(spec)).isEqualTo(1);
+        assertThat(alive).extracting(p -> p.getUser().getId()).containsExactly(day2Author.getId());
     }
 
     @Test
@@ -502,7 +506,7 @@ class CompanionPostRepositoryTest {
         User author = persistUser("exp6", Gender.MALE, 25);
         LocalDate watchDate = LocalDate.now().minusDays(1);
         Concert concert = persistConcert(watchDate);
-        persistCompanionPostFor(author, concert, WatchDay.DAY1);
+        persistCompanionPostFor(author, concert, 1);
         entityManager.flush();
 
         Specification<CompanionPost> spec = Specification.allOf(
@@ -518,23 +522,22 @@ class CompanionPostRepositoryTest {
         assertThat(companionPostRepository.count(specAfter)).isZero();
     }
 
-    private Concert persistConcert(LocalDate startDate) {
-        Concert concert = Concert.builder()
+    /** 날짜마다 일정이 있는 공연(날짜순으로 DAY1, DAY2...) */
+    private Concert persistConcert(LocalDate... dates) {
+        Concert concert = ConcertFixtures.scheduled(Concert.builder()
                 .title("공연")
                 .venue("장소")
-                .startDate(startDate)
-                .endDate(startDate)
                 .category(ConcertCategory.STAGE)
-                .build();
+                .build(), dates);
         entityManager.persist(concert);
         return concert;
     }
 
-    private void persistCompanionPostFor(User user, Concert concert, WatchDay watchDay) {
+    private void persistCompanionPostFor(User user, Concert concert, int day) {
         entityManager.persist(CompanionPost.builder()
                 .user(user)
                 .concert(concert)
-                .watchDay(watchDay)
+                .schedule(ConcertFixtures.day(concert, day))
                 .activities(Set.of(CompanionActivity.CONCERT))
                 .sameGenderOnly(false)
                 .build());

@@ -1,9 +1,9 @@
 package com.loop.loop_backend.CompanionPost.service;
 
-import com.loop.loop_backend.CompanionPost.domain.WatchDay;
 import com.loop.loop_backend.CompanionPost.dto.CompanionDetailResponseDto;
 import com.loop.loop_backend.CompanionPost.dto.CompanionRequestDto;
 import com.loop.loop_backend.CompanionPost.dto.CompanionResponseDto;
+import com.loop.loop_backend.CompanionPost.dto.CompanionUpdateRequestDto;
 import com.loop.loop_backend.User.domain.AgeGroup;
 import com.loop.loop_backend.User.domain.Gender;
 import com.loop.loop_backend.common.dto.PageResponseDto;
@@ -17,24 +17,24 @@ public interface CompanionService {
 
     void createCompanion(Long userId, CompanionRequestDto requestDto);
 
-    PageResponseDto<CompanionResponseDto> getWatchingCompanions(Long userId, Long concertId, WatchDay watchDay,
+    PageResponseDto<CompanionResponseDto> getWatchingCompanions(Long userId, Long concertId, Long scheduleId,
                                                                  Gender gender, List<AgeGroup> ageGroups, Pageable pageable);
 
-    PageResponseDto<CompanionResponseDto> getNotWatchingCompanions(Long userId, Long concertId, WatchDay watchDay,
+    PageResponseDto<CompanionResponseDto> getNotWatchingCompanions(Long userId, Long concertId, Long scheduleId,
                                                                     Gender gender, List<AgeGroup> ageGroups, Pageable pageable);
 
-    PageResponseDto<CompanionResponseDto> getAllCompanions(Long userId, Long concertId, WatchDay watchDay,
+    PageResponseDto<CompanionResponseDto> getAllCompanions(Long userId, Long concertId, Long scheduleId,
                                                             Gender gender, List<AgeGroup> ageGroups, Pageable pageable);
 
     CompanionDetailResponseDto getCompanion(Long userId, Long companionId);
 
-    CompanionResponseDto updateCompanion(Long userId, Long companionId, CompanionRequestDto requestDto);
+    CompanionResponseDto updateCompanion(Long userId, Long companionId, CompanionUpdateRequestDto requestDto);
 
     void updateVisibility(Long userId, Long companionId, boolean visible);
 
     List<CompanionResponseDto> getMyCompanions(Long userId);
 
-    CompanionResponseDto getMyCompanion(Long userId, Long concertId, WatchDay watchDay);
+    CompanionResponseDto getMyCompanion(Long userId, Long concertId, Long scheduleId);
 
     void deleteCompanion(Long userId, Long companionId);
 

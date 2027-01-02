@@ -6,6 +6,7 @@ import com.loop.loop_backend.Concert.domain.CompanionStatus;
 import com.loop.loop_backend.Concert.domain.ConcertCategory;
 import com.loop.loop_backend.Concert.dto.admin.AdminConcertCreateRequest;
 import com.loop.loop_backend.Concert.dto.admin.AdminConcertDetailResponse;
+import com.loop.loop_backend.Concert.dto.admin.AdminConcertScheduleRequest;
 import com.loop.loop_backend.Concert.service.AdminConcertService;
 import com.loop.loop_backend.common.exception.GlobalExceptionHandler;
 import org.junit.jupiter.api.BeforeEach;
@@ -37,7 +38,8 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 // 관리자 공연 API 요청·응답 요구사항:
 // - 등록은 유형·공연명이 필수, 아티스트는 지금 최대 1명. 어긋나면 필드 구분 없이 400이고 서비스까지 가지 않는다.
 // - 수정은 공연명을 빈 값으로 비울 수 없다(null은 변경 없음이라 허용).
-// - 공연 시각은 DAY 순서대로 시각만 보낸다(["18:00", null]). 응답의 시각은 HH:mm.
+// - 공연 일정은 날짜별로 보낸다([{"date": "2026-12-05", "startTime": "18:00"}, ...]). 날짜가 없거나 형식이 틀리면 400이고 서비스까지 가지 않는다.
+// - 응답의 일정은 scheduleId·DAY·날짜·시각(HH:mm, 미정은 null)이다.
 // - 도메인 규칙 위반(공개 필수값 누락 등)도 400 하나로 응답한다.
 class AdminConcertControllerTest {
 
@@ -47,8 +49,8 @@ class AdminConcertControllerTest {
     private static final AdminConcertDetailResponse DETAIL = new AdminConcertDetailResponse(
             1L, null, ConcertCategory.STAGE, "YUURI LIVE", List.of(), null,
             LocalDate.of(2026, 12, 5), LocalDate.of(2026, 12, 6),
-            List.of(new AdminConcertDetailResponse.Showtime(1, LocalDate.of(2026, 12, 5), LocalTime.of(18, 0)),
-                    new AdminConcertDetailResponse.Showtime(2, LocalDate.of(2026, 12, 6), null)),
+            List.of(new AdminConcertDetailResponse.Schedule(101L, 1, LocalDate.of(2026, 12, 5), LocalTime.of(18, 0)),
+                    new AdminConcertDetailResponse.Schedule(103L, 2, LocalDate.of(2026, 12, 12), null)),
             null, List.of(), false, null, CompanionStatus.NOT_OPENED, null, null, false, null, null, null, null,
             List.of(), List.of());
 
@@ -87,8 +89,12 @@ class AdminConcertControllerTest {
             "{\"category\": \"STAGE\"}",                                               // 공연명 없음
             "{\"category\": \"STAGE\", \"title\": \"  \"}",                            // 공연명 공백
             "{\"category\": \"STAGE\", \"title\": \"YUURI LIVE\", \"artistIds\": [1, 2]}", // 아티스트 2명
+            "{\"category\": \"STAGE\", \"title\": \"YUURI LIVE\", \"schedules\": [{\"startTime\": \"18:00\"}]}", // 일정 날짜 없음
+            "{\"category\": \"STAGE\", \"title\": \"YUURI LIVE\", \"schedules\": [null]}",                   // 빈 일정
+            "{\"category\": \"STAGE\", \"title\": \"YUURI LIVE\", \"schedules\": [{\"date\": \"2026-13-05\"}]}",  // 없는 날짜
+            "{\"category\": \"STAGE\", \"title\": \"YUURI LIVE\", \"schedules\": [{\"date\": \"2026-12-05\", \"startTime\": \"25:00\"}]}", // 없는 시각
     })
-    void 등록할_때_필수값이_없거나_아티스트가_2명_이상이면_400이고_서비스를_부르지_않는다(String body) throws Exception {
+    void 등록할_때_필수값이_없거나_아티스트가_2명_이상이거나_일정_형식이_틀리면_400이고_서비스를_부르지_않는다(String body) throws Exception {
         mockMvc.perform(post("/api/admin/concerts").contentType(MediaType.APPLICATION_JSON).content(body))
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.code").value(400));
@@ -97,30 +103,35 @@ class AdminConcertControllerTest {
     }
 
     @Test
-    void 공연_시각은_DAY_순서대로_시각만_보내고_미정은_null이다() throws Exception {
+    void 공연_일정은_날짜별로_날짜와_시각을_보내고_미정인_시각은_null이다() throws Exception {
         when(service.create(any())).thenReturn(DETAIL);
 
         mockMvc.perform(post("/api/admin/concerts").contentType(MediaType.APPLICATION_JSON).content("""
                         {"category": "STAGE", "title": "YUURI LIVE",
-                         "startDate": "2026-12-05", "endDate": "2026-12-06", "showtimes": ["18:00", null]}
+                         "schedules": [{"date": "2026-12-12", "startTime": null}, {"date": "2026-12-05", "startTime": "18:00"}]}
                         """))
                 .andExpect(status().isOk());
 
         ArgumentCaptor<AdminConcertCreateRequest> captor = ArgumentCaptor.forClass(AdminConcertCreateRequest.class);
         verify(service).create(captor.capture());
-        assertThat(captor.getValue().showtimes()).containsExactly(LocalTime.of(18, 0), null);
+        assertThat(captor.getValue().schedules()).containsExactly(
+                new AdminConcertScheduleRequest(LocalDate.of(2026, 12, 12), null),
+                new AdminConcertScheduleRequest(LocalDate.of(2026, 12, 5), LocalTime.of(18, 0)));
     }
 
     @Test
-    void 응답의_공연_시각은_DAY_날짜_HH_mm_형식이고_미정은_null이다() throws Exception {
+    void 응답의_공연_일정은_일정_ID_DAY_날짜_HH_mm_형식이고_미정은_null이다() throws Exception {
         when(service.get(1L)).thenReturn(DETAIL);
 
         mockMvc.perform(get("/api/admin/concerts/{id}", 1L))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$.data.showtimes[0].day").value(1))
-                .andExpect(jsonPath("$.data.showtimes[0].date").value("2026-12-05"))
-                .andExpect(jsonPath("$.data.showtimes[0].startTime").value("18:00"))
-                .andExpect(jsonPath("$.data.showtimes[1].startTime").isEmpty());
+                .andExpect(jsonPath("$.data.schedules[0].scheduleId").value(101))
+                .andExpect(jsonPath("$.data.schedules[0].day").value(1))
+                .andExpect(jsonPath("$.data.schedules[0].date").value("2026-12-05"))
+                .andExpect(jsonPath("$.data.schedules[0].startTime").value("18:00"))
+                .andExpect(jsonPath("$.data.schedules[1].date").value("2026-12-12"))
+                .andExpect(jsonPath("$.data.schedules[1].startTime").isEmpty())
+                .andExpect(jsonPath("$.data.showtimes").doesNotExist());
     }
 
     // ---------- 수정 ----------

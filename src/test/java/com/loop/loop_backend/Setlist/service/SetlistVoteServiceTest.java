@@ -4,6 +4,7 @@ import com.loop.loop_backend.Artist.domain.Artist;
 import com.loop.loop_backend.Artist.repository.ArtistRepository;
 import com.loop.loop_backend.Concert.domain.Concert;
 import com.loop.loop_backend.Concert.domain.ConcertCategory;
+import com.loop.loop_backend.Concert.domain.ConcertSchedule;
 import com.loop.loop_backend.Concert.repository.ConcertRepository;
 import com.loop.loop_backend.Performance.domain.Performance;
 import com.loop.loop_backend.Performance.repository.PerformanceRepository;
@@ -21,6 +22,7 @@ import com.loop.loop_backend.User.domain.User;
 import com.loop.loop_backend.User.repository.UserRepository;
 import com.loop.loop_backend.common.exception.BusinessException;
 import com.loop.loop_backend.common.exception.ErrorCode;
+import com.loop.loop_backend.support.ConcertFixtures;
 import jakarta.persistence.EntityManager;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -31,7 +33,7 @@ import org.springframework.boot.test.autoconfigure.orm.jpa.DataJpaTest;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.time.LocalTime;
-import java.util.Arrays;
+import java.util.ArrayList;
 import java.util.List;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -79,10 +81,9 @@ class SetlistVoteServiceTest {
     }
 
     private Concert saveSoloConcert(boolean published) {
-        return concertRepository.save(Concert.builder()
+        return concertRepository.save(ConcertFixtures.period(Concert.builder()
                 .title("YUURI LIVE").category(ConcertCategory.STAGE).artist(yuuri).published(published)
-                .startDate(LocalDate.of(2026, 11, 20)).endDate(LocalDate.of(2026, 11, 20))
-                .build());
+                .build(), LocalDate.of(2026, 11, 20), LocalDate.of(2026, 11, 20)));
     }
 
     private Performance saveSolo(Concert concert, Integer n) {
@@ -93,25 +94,27 @@ class SetlistVoteServiceTest {
 
     /** 공연 시각이 있는 단독 공연. times는 DAY 순서(미정이면 null). */
     private Concert saveTimedConcert(ConcertCategory category, LocalDate start, LocalDate end, LocalTime... times) {
-        Concert timed = Concert.builder()
+        Concert timed = ConcertFixtures.period(Concert.builder()
                 .title("TIMED").category(category).artist(category == ConcertCategory.STAGE ? yuuri : null)
-                .published(true).startDate(start).endDate(end)
-                .build();
-        timed.replaceShowtimes(Arrays.asList(times));
+                .published(true)
+                .build(), start, end);
+        List<ConcertSchedule.Slot> slots = new ArrayList<>();
+        for (int i = 0; i < times.length; i++) slots.add(new ConcertSchedule.Slot(start.plusDays(i), times[i]));
+        timed.replaceSchedules(slots);
         concertRepository.save(timed);
         return timed;
     }
 
     /** 2026-11-20 ~ 21 이틀 페스티벌 */
     private Concert saveFestival() {
-        return concertRepository.save(Concert.builder()
+        return concertRepository.save(ConcertFixtures.period(Concert.builder()
                 .title("SUMMER SONIC").category(ConcertCategory.FESTIVAL).published(true)
-                .startDate(LocalDate.of(2026, 11, 20)).endDate(LocalDate.of(2026, 11, 21))
-                .build());
+                .build(), LocalDate.of(2026, 11, 20), LocalDate.of(2026, 11, 21)));
     }
 
     private Performance saveLineup(Concert festival, Artist artist, int day, boolean headliner) {
-        Performance lineup = Performance.builder().concert(festival).artist(artist).day(day).displayOrder(day).build();
+        Performance lineup = Performance.builder().concert(festival).artist(artist)
+                .schedule(ConcertFixtures.day(festival, day)).displayOrder(day).build();
         lineup.changeHeadliner(headliner);
         return performanceRepository.save(lineup);
     }

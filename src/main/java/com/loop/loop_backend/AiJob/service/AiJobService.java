@@ -247,7 +247,8 @@ public class AiJobService {
         if (type == AiJobType.FESTIVAL_LINEUP && concert.getCategory() != ConcertCategory.FESTIVAL) {
             throw new BusinessException(ErrorCode.AI_JOB_FESTIVAL_ONLY);
         }
-        // 라인업은 시작일을 DAY 1로 날짜 → DAY 번호를 계산하고, 셋리스트는 공연 날짜로 검색한다
+        // 라인업은 시작일을 DAY 1로 날짜 → DAY 번호를 계산하고, 셋리스트는 공연 날짜로 검색한다.
+        // (실제 날짜 목록은 payload의 showDates. 기존 워커는 시작일부터 날짜를 세므로 비연속 공연의 DAY 번호는 맞지 않을 수 있다)
         if ((type == AiJobType.FESTIVAL_LINEUP || type == AiJobType.SETLIST_ACTUAL) && concert.getStartDate() == null) {
             throw new BusinessException(ErrorCode.AI_JOB_START_DATE_REQUIRED);
         }

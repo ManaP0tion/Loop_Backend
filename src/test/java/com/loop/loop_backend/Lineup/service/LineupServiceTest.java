@@ -20,6 +20,7 @@ import com.loop.loop_backend.Setlist.service.SetlistDataGuard;
 import com.loop.loop_backend.Song.domain.Song;
 import com.loop.loop_backend.common.exception.BusinessException;
 import com.loop.loop_backend.common.exception.ErrorCode;
+import com.loop.loop_backend.support.ConcertFixtures;
 import jakarta.persistence.EntityManager;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -38,16 +39,17 @@ import static org.assertj.core.groups.Tuple.tuple;
 
 // 라인업 관리(AD-04, BE-13) 요구사항:
 // - DB 선택(여러 명) 또는 직접 입력(아티스트 DB에도 저장) 중 하나로 추가하고, 새 항목은 맨 뒤에 붙는다.
-// - 공연당 아티스트 1항목. 같은 아티스트를 다른 DAY로 추가하면 그 항목의 출연 DAY가 늘고(셋리스트·투표는 아티스트당 하나),
-//   같은 DAY 중복은 409이고 아무것도 추가되지 않는다. 출연 DAY 목록은 통째로 바꾼다.
+// - 출연일은 공연 일정 id로 받는다(테스트는 읽기 쉽게 DAY n → 그날 일정 id로 바꿔 쓴다). 이 공연의 일정이 아니면 400.
+// - 공연당 아티스트 1항목. 같은 아티스트를 다른 날로 추가하면 그 항목의 출연일이 늘고(셋리스트·투표는 아티스트당 하나),
+//   같은 날 중복은 409이고 아무것도 추가되지 않는다. 출연일 목록은 통째로 바꾼다. DAY5 이상도 된다.
 // - 순서는 한 칸씩 이동(맨 앞 UP·맨 뒤 DOWN은 변화 없음).
 // - 셋리 투표 대상 = 헤드라이너(자동 포함) + 관리자가 셋리 투표를 켠 아티스트, 공연당 최대 3명.
 //   대상이 3명이면 새 헤드라이너 지정·셋리 투표 켜기는 400(이미 대상인 항목은 인원이 그대로라 통과). 헤드라이너는 셋리 투표를 끌 수 없다(400).
 //   셋리 투표를 켜면 예상 곡 수가 비어 있을 때 20곡. 응답의 setlistVoteEnabled는 헤드라이너면 항상 true.
 // - 다른 공연의 라인업 항목은 404. 응답은 항상 그 공연의 라인업 전체.
 // - 셋리스트·투표가 있는 항목은 삭제·셋리 투표 대상에서 빼기(헤드라이너 해제·셋리 투표 끄기) 409. 예상 곡 수는 셋리 투표 대상만.
-// - 동행 무대 검증: 고른 항목이 모두 그 공연 소속이고 그 DAY에 출연해야 하고, 미선택은 통과.
-// - 유저용 조회(BE-14): DAY 목록 + 셋리 투표 칩(셋리 투표 대상, 헤드라이너 먼저 → 노출 순서) + 노출 순서대로 전체.
+// - 동행 무대 검증: 고른 항목이 모두 그 공연 소속이고 그 관람일에 출연해야 하고, 미선택은 통과.
+// - 유저용 조회(BE-14): DAY 목록(일정 id·DAY·날짜, 날짜순) + 셋리 투표 칩(셋리 투표 대상, 헤드라이너 먼저 → 노출 순서) + 노출 순서대로 전체.
 //   비공개 공연 403, 라인업 없음·페스티벌 아님은 빈 목록.
 @DataJpaTest
 class LineupServiceTest {
@@ -76,15 +78,27 @@ class LineupServiceTest {
     }
 
     private Concert saveFestival() {
-        return concertRepository.save(Concert.builder()
-                .title("SUMMER SONIC").category(ConcertCategory.FESTIVAL)
-                .startDate(LocalDate.of(2026, 11, 20)).endDate(LocalDate.of(2026, 11, 22))
-                .build());
+        return concertRepository.save(ConcertFixtures.scheduled(Concert.builder()
+                .title("SUMMER SONIC").category(ConcertCategory.FESTIVAL).build(),
+                LocalDate.of(2026, 11, 20), LocalDate.of(2026, 11, 21), LocalDate.of(2026, 11, 22)));
+    }
+
+    /** festival의 DAY n 일정 id */
+    private Long dayId(int day) {
+        return dayId(festival, day);
+    }
+
+    private static Long dayId(Concert concert, int day) {
+        return ConcertFixtures.day(concert, day).getId();
+    }
+
+    private List<Long> dayIds(int... days) {
+        return Arrays.stream(days).mapToObj(this::dayId).toList();
     }
 
     private List<LineupItemResponse> select(int day, Artist... artists) {
         List<Long> ids = Arrays.stream(artists).map(Artist::getId).toList();
-        return service.add(festival.getId(), new LineupAddRequest(day, ids, null, null, null));
+        return service.add(festival.getId(), new LineupAddRequest(dayId(day), ids, null, null, null));
     }
 
     private static void assertErrorCode(Runnable action, ErrorCode expected) {
@@ -132,7 +146,7 @@ class LineupServiceTest {
     void add_WithDirectInput_SavesArtistToo() {
         // when
         List<LineupItemResponse> list = service.add(festival.getId(),
-                new LineupAddRequest(1, null, "  Ado ", "https://img/ado.png", Nationality.JP));
+                new LineupAddRequest(dayId(1), null, "  Ado ", "https://img/ado.png", Nationality.JP));
 
         // then
         assertThat(list).singleElement().satisfies(r -> {
@@ -148,7 +162,7 @@ class LineupServiceTest {
     void add_WithDirectInputWithoutNationality_SavesNullNationality() {
         // when
         List<LineupItemResponse> list = service.add(festival.getId(),
-                new LineupAddRequest(1, null, "새소년", null, null));
+                new LineupAddRequest(dayId(1), null, "새소년", null, null));
 
         // then
         assertThat(list).singleElement().satisfies(r -> assertThat(r.nationality()).isNull());
@@ -161,9 +175,9 @@ class LineupServiceTest {
     void add_WithBothOrNeitherInput_ThrowsInvalidInput() {
         // when & then
         assertThatThrownBy(() -> service.add(festival.getId(),
-                new LineupAddRequest(1, List.of(yuuri.getId()), "Ado", null, null)))
+                new LineupAddRequest(dayId(1), List.of(yuuri.getId()), "Ado", null, null)))
                 .isInstanceOf(IllegalArgumentException.class);
-        assertThatThrownBy(() -> service.add(festival.getId(), new LineupAddRequest(1, List.of(), " ", null, null)))
+        assertThatThrownBy(() -> service.add(festival.getId(), new LineupAddRequest(dayId(1), List.of(), " ", null, null)))
                 .isInstanceOf(IllegalArgumentException.class);
     }
 
@@ -171,12 +185,12 @@ class LineupServiceTest {
     @DisplayName("없는 아티스트를 고르면 404")
     void add_WithUnknownArtist_ThrowsArtistNotFound() {
         // when & then
-        assertErrorCode(() -> service.add(festival.getId(), new LineupAddRequest(1, List.of(9999L), null, null, null)),
+        assertErrorCode(() -> service.add(festival.getId(), new LineupAddRequest(dayId(1), List.of(9999L), null, null, null)),
                 ErrorCode.ARTIST_NOT_FOUND);
     }
 
     @Test
-    @DisplayName("이미 있는 아티스트를 다른 DAY로 추가하면 새 항목 없이 출연 DAY가 늘고 순서는 그대로다")
+    @DisplayName("이미 있는 아티스트를 다른 날로 추가하면 새 항목 없이 출연일이 늘고 순서는 그대로다")
     void add_WhenArtistAlreadyInLineup_AddsDayToSameItem() {
         // given
         select(1, yuuri);
@@ -192,7 +206,7 @@ class LineupServiceTest {
     }
 
     @Test
-    @DisplayName("같은 DAY에 이미 있는 아티스트가 섞이면 409이고 아무것도 추가되지 않는다")
+    @DisplayName("같은 날에 이미 있는 아티스트가 섞이면 409이고 아무것도 추가되지 않는다")
     void add_WhenSameDayDuplicate_ThrowsConflictAndAddsNothing() {
         // given
         select(1, yuuri);
@@ -205,17 +219,43 @@ class LineupServiceTest {
     }
 
     @Test
-    @DisplayName("DAY 범위 밖이거나 페스티벌이 아니면 400")
-    void add_WithDayOutOfRangeOrNonFestival_ThrowsInvalidInput() {
+    @DisplayName("이 공연의 일정이 아니면 400(INVALID_CONCERT_SCHEDULE)이고, 페스티벌이 아니면 400")
+    void add_WithForeignScheduleOrNonFestival_ThrowsInvalidInput() {
         // given
-        Concert solo = concertRepository.save(Concert.builder()
-                .title("YUURI LIVE").category(ConcertCategory.STAGE)
-                .startDate(LocalDate.of(2026, 11, 20)).endDate(LocalDate.of(2026, 11, 20)).build());
+        Concert solo = concertRepository.save(ConcertFixtures.scheduled(Concert.builder()
+                .title("YUURI LIVE").category(ConcertCategory.STAGE).build(), LocalDate.of(2026, 11, 20)));
+        Concert other = saveFestival();
 
-        // when & then
-        assertThatThrownBy(() -> select(4, yuuri)).isInstanceOf(IllegalArgumentException.class);
-        assertThatThrownBy(() -> service.add(solo.getId(), new LineupAddRequest(1, List.of(yuuri.getId()), null, null, null)))
+        // when & then - 다른 공연의 일정, 없는 일정
+        assertErrorCode(() -> service.add(festival.getId(),
+                new LineupAddRequest(dayId(other, 1), List.of(yuuri.getId()), null, null, null)), ErrorCode.INVALID_CONCERT_SCHEDULE);
+        assertErrorCode(() -> service.add(festival.getId(),
+                new LineupAddRequest(9999L, List.of(yuuri.getId()), null, null, null)), ErrorCode.INVALID_CONCERT_SCHEDULE);
+        // 단독 공연은 일정이 있어도 라인업을 만들 수 없다
+        assertThatThrownBy(() -> service.add(solo.getId(),
+                new LineupAddRequest(dayId(solo, 1), List.of(yuuri.getId()), null, null, null)))
                 .isInstanceOf(IllegalArgumentException.class);
+        assertThat(performanceRepository.count()).isZero();
+    }
+
+    @Test
+    @DisplayName("DAY5 이상의 날에도 라인업을 추가할 수 있다")
+    void add_OnDayFiveAndBeyond() {
+        // given - 이어지지 않은 6일짜리 페스티벌
+        festival = concertRepository.save(ConcertFixtures.scheduled(Concert.builder()
+                .title("LONG FES").category(ConcertCategory.FESTIVAL).build(),
+                LocalDate.of(2026, 8, 1), LocalDate.of(2026, 8, 2), LocalDate.of(2026, 8, 8),
+                LocalDate.of(2026, 8, 9), LocalDate.of(2026, 8, 15), LocalDate.of(2026, 8, 16)));
+
+        // when
+        select(5, yuuri);
+        List<LineupItemResponse> list = select(6, yuuri);
+
+        // then
+        assertThat(list).singleElement().satisfies(r -> {
+            assertThat(r.days()).containsExactly(5, 6);
+            assertThat(r.scheduleIds()).containsExactly(dayId(5), dayId(6));
+        });
     }
 
     @Test
@@ -228,32 +268,36 @@ class LineupServiceTest {
     // ---------- 출연 DAY 변경 · 삭제 ----------
 
     @Test
-    @DisplayName("출연 DAY 목록을 통째로 바꾸고 빈 목록이나 범위 밖 DAY는 400")
-    void replaceDays_ReplacesWholeListAndRejectsInvalid() {
+    @DisplayName("출연일 목록을 통째로 바꾸고 빈 목록이나 이 공연의 일정이 아닌 id는 400")
+    void replaceSchedules_ReplacesWholeListAndRejectsInvalid() {
         // given
         Long id = idOf(select(1, yuuri), "Yuuri");
+        Concert other = saveFestival();
 
         // when
-        List<LineupItemResponse> list = service.replaceDays(festival.getId(), id, List.of(3, 2));
+        List<LineupItemResponse> list = service.replaceSchedules(festival.getId(), id, dayIds(3, 2));
 
         // then
-        assertThat(list).singleElement().satisfies(r -> assertThat(r.days()).containsExactly(2, 3));
-        assertThatThrownBy(() -> service.replaceDays(festival.getId(), id, List.of()))
+        assertThat(list).singleElement().satisfies(r -> {
+            assertThat(r.days()).containsExactly(2, 3);
+            assertThat(r.scheduleIds()).containsExactly(dayId(2), dayId(3));
+        });
+        assertThatThrownBy(() -> service.replaceSchedules(festival.getId(), id, List.of()))
                 .isInstanceOf(IllegalArgumentException.class);
-        assertThatThrownBy(() -> service.replaceDays(festival.getId(), id, List.of(4)))
-                .isInstanceOf(IllegalArgumentException.class);
+        assertErrorCode(() -> service.replaceSchedules(festival.getId(), id, List.of(dayId(other, 1))),
+                ErrorCode.INVALID_CONCERT_SCHEDULE);
     }
 
     @Test
-    @DisplayName("출연 DAY를 바꿔도 셋리스트는 그대로 남는다")
-    void replaceDays_KeepsSetlist() {
+    @DisplayName("출연일을 바꿔도 셋리스트는 그대로 남는다")
+    void replaceSchedules_KeepsSetlist() {
         // given
         Long id = idOf(select(1, yuuri), "Yuuri");
         service.changeHeadliner(festival.getId(), id, true);
         attachSetlist(id);
 
         // when
-        service.replaceDays(festival.getId(), id, List.of(2, 3));
+        service.replaceSchedules(festival.getId(), id, dayIds(2, 3));
 
         // then
         assertThat(setlistRepository.findByPerformanceId(id)).hasSize(1);
@@ -283,7 +327,7 @@ class LineupServiceTest {
         // when & then
         assertErrorCode(() -> service.delete(other.getId(), lineupId), ErrorCode.LINEUP_NOT_FOUND);
         assertErrorCode(() -> service.changeHeadliner(other.getId(), lineupId, true), ErrorCode.LINEUP_NOT_FOUND);
-        assertErrorCode(() -> service.replaceDays(other.getId(), lineupId, List.of(1)), ErrorCode.LINEUP_NOT_FOUND);
+        assertErrorCode(() -> service.replaceSchedules(other.getId(), lineupId, List.of(dayId(other, 1))), ErrorCode.LINEUP_NOT_FOUND);
     }
 
     // ---------- 순서 · 헤드라이너 ----------
@@ -566,8 +610,11 @@ class LineupServiceTest {
         LineupResponse res = service.publicLineup(festival.getId());
 
         // then
-        assertThat(res.days()).extracting(LineupResponse.Day::day, LineupResponse.Day::date).containsExactly(
-                tuple(1, LocalDate.of(2026, 11, 20)), tuple(2, LocalDate.of(2026, 11, 21)), tuple(3, LocalDate.of(2026, 11, 22)));
+        assertThat(res.days()).extracting(LineupResponse.Day::scheduleId, LineupResponse.Day::day, LineupResponse.Day::date)
+                .containsExactly(
+                        tuple(dayId(1), 1, LocalDate.of(2026, 11, 20)),
+                        tuple(dayId(2), 2, LocalDate.of(2026, 11, 21)),
+                        tuple(dayId(3), 3, LocalDate.of(2026, 11, 22)));
         assertThat(res.artists()).extracting(LineupItemResponse::name, LineupItemResponse::days, LineupItemResponse::headliner)
                 .containsExactly(tuple("YOASOBI", List.of(2), true), tuple("Yuuri", List.of(2), false),
                         tuple("Vaundy", List.of(1), false));
@@ -669,9 +716,8 @@ class LineupServiceTest {
     @DisplayName("페스티벌이 아니면 빈 라인업을 준다")
     void publicLineup_WhenNotFestival_ReturnsEmpty() {
         // given
-        Concert solo = concertRepository.save(Concert.builder()
-                .title("YUURI LIVE").category(ConcertCategory.STAGE)
-                .startDate(LocalDate.of(2026, 11, 20)).endDate(LocalDate.of(2026, 11, 20)).build());
+        Concert solo = concertRepository.save(ConcertFixtures.scheduled(Concert.builder()
+                .title("YUURI LIVE").category(ConcertCategory.STAGE).build(), LocalDate.of(2026, 11, 20)));
         publish(solo);
 
         // when
@@ -686,49 +732,79 @@ class LineupServiceTest {
     // ---------- 동행 무대 검증 ----------
 
     @Test
-    @DisplayName("그 공연·DAY에 출연하는 무대만 고르면 통과하고 미선택도 통과한다")
+    @DisplayName("그 공연·관람일에 출연하는 무대만 고르면 통과하고 미선택도 통과한다")
     void validateStages_WithStagesOnThatDay_Passes() {
         // given
         List<LineupItemResponse> list = select(1, yoasobi, yuuri);
         List<Long> ids = list.stream().map(LineupItemResponse::lineupId).toList();
 
         // when & then
-        service.validateStages(festival.getId(), 1, ids);
-        service.validateStages(festival.getId(), 1, List.of(ids.get(0), ids.get(0))); // 중복은 하나로 본다
-        service.validateStages(festival.getId(), 1, List.of());
-        service.validateStages(festival.getId(), 1, null);
+        service.validateStages(festival.getId(), dayId(1), ids);
+        service.validateStages(festival.getId(), dayId(1), List.of(ids.get(0), ids.get(0))); // 중복은 하나로 본다
+        service.validateStages(festival.getId(), dayId(1), List.of());
+        service.validateStages(festival.getId(), dayId(1), null);
     }
 
     @Test
-    @DisplayName("여러 DAY에 나오는 무대는 출연한 DAY 어디서든 고를 수 있다")
+    @DisplayName("여러 날에 나오는 무대는 출연한 날 어디서든 고를 수 있다")
     void validateStages_WhenStageOnSeveralDays_PassesForEachDay() {
         // given
         Long yuuriId = idOf(select(1, yuuri), "Yuuri");
         select(3, yuuri);
 
         // when & then
-        service.validateStages(festival.getId(), 1, List.of(yuuriId));
-        service.validateStages(festival.getId(), 3, List.of(yuuriId));
-        assertThatThrownBy(() -> service.validateStages(festival.getId(), 2, List.of(yuuriId)))
+        service.validateStages(festival.getId(), dayId(1), List.of(yuuriId));
+        service.validateStages(festival.getId(), dayId(3), List.of(yuuriId));
+        assertThatThrownBy(() -> service.validateStages(festival.getId(), dayId(2), List.of(yuuriId)))
                 .isInstanceOf(IllegalArgumentException.class);
     }
 
     @Test
-    @DisplayName("다른 DAY·다른 공연·없는 무대가 섞이면 400")
+    @DisplayName("다른 날·다른 공연·없는 무대가 섞이면 400")
     void validateStages_WithForeignStage_ThrowsInvalidInput() {
         // given
         Long day1 = select(1, yoasobi).get(0).lineupId();
         Long day2 = idOf(select(2, yuuri), "Yuuri");
         Concert other = saveFestival();
-        Long otherFestival = service.add(other.getId(), new LineupAddRequest(1, List.of(vaundy.getId()), null, null, null))
+        Long otherFestival = service.add(other.getId(), new LineupAddRequest(dayId(other, 1), List.of(vaundy.getId()), null, null, null))
                 .get(0).lineupId();
 
         // when & then
-        assertThatThrownBy(() -> service.validateStages(festival.getId(), 1, List.of(day1, day2)))
+        assertThatThrownBy(() -> service.validateStages(festival.getId(), dayId(1), List.of(day1, day2)))
                 .isInstanceOf(IllegalArgumentException.class);
-        assertThatThrownBy(() -> service.validateStages(festival.getId(), 1, List.of(day1, otherFestival)))
+        assertThatThrownBy(() -> service.validateStages(festival.getId(), dayId(1), List.of(day1, otherFestival)))
                 .isInstanceOf(IllegalArgumentException.class);
-        assertThatThrownBy(() -> service.validateStages(festival.getId(), 1, List.of(day1, 9999L)))
+        assertThatThrownBy(() -> service.validateStages(festival.getId(), dayId(1), List.of(day1, 9999L)))
                 .isInstanceOf(IllegalArgumentException.class);
+    }
+
+    // ---------- 비연속 일정 · CSV 날짜 ----------
+
+    @Test
+    @DisplayName("이어지지 않은 일정이면 DAY 탭도 일정 날짜 그대로 날짜순이다")
+    void publicLineup_WithNonConsecutiveSchedules_ListsScheduleDates() {
+        // given - 12/5, 12/6, 12/12
+        festival = concertRepository.save(ConcertFixtures.scheduled(Concert.builder()
+                .title("WINTER FES").category(ConcertCategory.FESTIVAL).build(),
+                LocalDate.of(2026, 12, 12), LocalDate.of(2026, 12, 5), LocalDate.of(2026, 12, 6)));
+        select(3, yuuri);
+        publish(festival);
+
+        // when
+        LineupResponse res = service.publicLineup(festival.getId());
+
+        // then
+        assertThat(res.days()).extracting(LineupResponse.Day::day, LineupResponse.Day::date).containsExactly(
+                tuple(1, LocalDate.of(2026, 12, 5)), tuple(2, LocalDate.of(2026, 12, 6)), tuple(3, LocalDate.of(2026, 12, 12)));
+        assertThat(res.artists()).singleElement().satisfies(r -> assertThat(r.days()).containsExactly(3));
+    }
+
+    @Test
+    @DisplayName("CSV의 날짜는 그 공연에 등록된 일정으로만 찾고, 등록되지 않은 날짜는 400이다(다른 날에 붙이지 않는다)")
+    void scheduleIdOn_FindsOnlyRegisteredDates() {
+        // when & then
+        assertThat(service.scheduleIdOn(festival.getId(), LocalDate.of(2026, 11, 21))).isEqualTo(dayId(2));
+        assertErrorCode(() -> service.scheduleIdOn(festival.getId(), LocalDate.of(2026, 11, 23)),
+                ErrorCode.INVALID_CONCERT_SCHEDULE);
     }
 }

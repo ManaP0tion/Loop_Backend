@@ -8,7 +8,6 @@ import com.loop.loop_backend.Chat.domain.ParticipantStatus;
 import com.loop.loop_backend.Chat.dto.ChatRoomSummaryDto;
 import com.loop.loop_backend.CompanionPost.domain.CompanionActivity;
 import com.loop.loop_backend.CompanionPost.domain.CompanionPost;
-import com.loop.loop_backend.CompanionPost.domain.WatchDay;
 import com.loop.loop_backend.CompanionPost.repository.CompanionPostRepository;
 import com.loop.loop_backend.Concert.domain.Concert;
 import com.loop.loop_backend.Concert.domain.ConcertCategory;
@@ -16,6 +15,7 @@ import com.loop.loop_backend.User.domain.AuthProvider;
 import com.loop.loop_backend.User.domain.Gender;
 import com.loop.loop_backend.User.domain.Status;
 import com.loop.loop_backend.User.domain.User;
+import com.loop.loop_backend.support.ConcertFixtures;
 import jakarta.persistence.EntityManager;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -54,17 +54,17 @@ class ChatRoomRepositoryTest {
     @Test
     void 동행글이_삭제되면_연결된_채팅방은_유지되고_참조만_끊긴다() {
         // given: 동행글과 그 동행글로 만들어진 GROUP 채팅방
-        Concert concert = Concert.builder()
+        Concert concert = ConcertFixtures.scheduled(Concert.builder()
                 .title("테스트 콘서트")
                 .category(ConcertCategory.STAGE)
-                .build();
+                .build(), LocalDate.now().plusYears(1));
         entityManager.persist(concert);
 
         User host = persistUser("host");
         CompanionPost post = CompanionPost.builder()
                 .user(host)
                 .concert(concert)
-                .watchDay(WatchDay.DAY1)
+                .schedule(ConcertFixtures.day(concert, 1))
                 .activities(Set.of(CompanionActivity.CONCERT))
                 .build();
         entityManager.persist(post);
@@ -98,17 +98,17 @@ class ChatRoomRepositoryTest {
     void 동행글이_삭제돼도_방에_스냅샷으로_저장된_concertId는_유지된다() {
         // 회원 탈퇴 시 본인 동행글이 하드 삭제되는 경우를 재현: post가 사라져도 "이 채팅이 어떤
         // 공연 얘기였는지"는 concertId 스냅샷 덕분에 계속 남아있어야 한다(상대방이 계속 봐야 하므로).
-        Concert concert = Concert.builder()
+        Concert concert = ConcertFixtures.scheduled(Concert.builder()
                 .title("테스트 콘서트")
                 .category(ConcertCategory.STAGE)
-                .build();
+                .build(), LocalDate.now().plusYears(1));
         entityManager.persist(concert);
 
         User host = persistUser("snapH");
         CompanionPost post = CompanionPost.builder()
                 .user(host)
                 .concert(concert)
-                .watchDay(WatchDay.DAY1)
+                .schedule(ConcertFixtures.day(concert, 1))
                 .activities(Set.of(CompanionActivity.CONCERT))
                 .build();
         entityManager.persist(post);
@@ -134,17 +134,17 @@ class ChatRoomRepositoryTest {
 
     @Test
     void 요약_조회는_동행글과_공연_id까지_한번에_가져온다() {
-        Concert concert = Concert.builder()
+        Concert concert = ConcertFixtures.scheduled(Concert.builder()
                 .title("테스트 콘서트")
                 .category(ConcertCategory.STAGE)
-                .build();
+                .build(), LocalDate.now().plusYears(1));
         entityManager.persist(concert);
 
         User host = persistUser("sumH");
         CompanionPost post = CompanionPost.builder()
                 .user(host)
                 .concert(concert)
-                .watchDay(WatchDay.DAY1)
+                .schedule(ConcertFixtures.day(concert, 1))
                 .activities(Set.of(CompanionActivity.CONCERT))
                 .build();
         entityManager.persist(post);

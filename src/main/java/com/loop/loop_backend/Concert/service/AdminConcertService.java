@@ -3,6 +3,8 @@ package com.loop.loop_backend.Concert.service;
 import com.loop.loop_backend.Artist.domain.Artist;
 import com.loop.loop_backend.Artist.repository.ArtistRepository;
 import com.loop.loop_backend.Concert.domain.Concert;
+import com.loop.loop_backend.Concert.domain.ConcertSchedule;
+import com.loop.loop_backend.Concert.dto.admin.AdminConcertScheduleRequest;
 import com.loop.loop_backend.Config.RedisConfig;
 import com.loop.loop_backend.Concert.domain.ConcertCategory;
 import com.loop.loop_backend.Concert.domain.TicketVendorInfo;
@@ -26,6 +28,7 @@ import com.loop.loop_backend.common.exception.BusinessException;
 import com.loop.loop_backend.common.exception.ErrorCode;
 import lombok.RequiredArgsConstructor;
 import org.springframework.cache.annotation.CacheEvict;
+import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.stereotype.Service;
@@ -54,6 +57,7 @@ public class AdminConcertService {
     private final ConcertGeneralSaleRepository generalSaleRepository;
     private final PerformanceRepository performanceRepository;
     private final PerformanceSync performanceSync;
+    private final ConcertScheduleGuard concertScheduleGuard;
 
     /**
      * 등록된 공연 목록. 예매 등록 여부는 페이지의 공연들을 한 번에 확인한다 - 공연마다 확인하면 공연 수만큼 쿼리가 늘어난다(N+1).
@@ -92,8 +96,7 @@ public class AdminConcertService {
                 .build();
         concert.changeCategory(req.category()); // 유형 필수 검사
         if (req.titleAliases() != null) concert.replaceTitleAliases(req.titleAliases());
-        concert.changePeriod(req.startDate(), req.endDate());
-        if (req.showtimes() != null) concert.replaceShowtimes(req.showtimes());
+        if (req.schedules() != null) concert.replaceSchedules(AdminConcertScheduleRequest.toSlots(req.schedules()));
         if (req.venueId() != null) concert.changeVenue(findVenue(req.venueId()));
         if (req.artistIds() != null) concert.changeArtist(findSingleArtist(req.artistIds()));
         applyLodgingToVenue(concert, req.lodgingVisible(), req.lodgingUrl());
@@ -112,12 +115,15 @@ public class AdminConcertService {
     /**
      * 부분 수정 - null은 변경 없음. 반영 순서가 의미 있다:
      * 유형 먼저(페스티벌로 바뀌면 아티스트를 비우고, 그 뒤 들어온 값을 페스티벌 규칙으로 검사),
-     * 기간 다음 시각(시각 개수는 바뀐 기간 기준), 공개 여부는 마지막에 반영하고 전체 상태를 검사한다.
+     * 공개 여부는 마지막에 반영하고 전체 상태를 검사한다(공개하려면 일정이 하나 이상 있어야 한다 - 시작일·종료일 필수).
      */
     @Transactional
     @CacheEvict(cacheNames = RedisConfig.CONCERT_LIST_CACHE, allEntries = true)
     public AdminConcertDetailResponse update(Long id, AdminConcertUpdateRequest req) {
-        Concert concert = findConcert(id);
+        // 반드시 이 트랜잭션의 첫 DB 읽기여야 한다. MySQL(REPEATABLE READ)은 첫 일반 읽기 시점의 스냅샷을 끝까지 쓰므로,
+        // 락보다 먼저 무언가를 읽으면 락을 얻은 뒤에도 일정을 예전 스냅샷으로 읽는다. 락 뒤의 첫 읽기(일정 지연 로딩)부터는
+        // 앞 수정이 커밋한 일정이 보인다.
+        Concert concert = lockConcert(id);
 
         // 수정 화면은 원래 유형을 그대로 보내므로 바뀔 때만 유형 규칙(페스티벌이면 아티스트 비움)을 적용한다.
         boolean categoryChanged = req.category() != null && req.category() != concert.getCategory();
@@ -126,12 +132,13 @@ public class AdminConcertService {
         }
         if (req.title() != null) concert.rename(req.title());
         if (req.titleAliases() != null) concert.replaceTitleAliases(req.titleAliases());
-        if (req.startDate() != null || req.endDate() != null) {
-            concert.changePeriod(
-                    req.startDate() != null ? req.startDate() : concert.getStartDate(),
-                    req.endDate() != null ? req.endDate() : concert.getEndDate());
+        // 일정은 날짜로 기존 일정과 맞춰 반영한다(같은 날짜는 id 유지). 시작일·종료일도 여기서 함께 바뀐다.
+        // 지워질 일정(빠진 날짜·바뀐 날짜)에 동행글·라인업이 있으면 바꾸기 전에 409 - 이 요청의 다른 변경도 모두 롤백된다
+        if (req.schedules() != null) {
+            List<ConcertSchedule.Slot> slots = AdminConcertScheduleRequest.toSlots(req.schedules());
+            concertScheduleGuard.requireUnreferenced(concert.scheduleIdsDroppedBy(slots));
+            concert.replaceSchedules(slots);
         }
-        if (req.showtimes() != null) concert.replaceShowtimes(req.showtimes());
         if (req.venueId() != null) concert.changeVenue(findVenue(req.venueId()));
         if (req.artistIds() != null) concert.changeArtist(findSingleArtist(req.artistIds()));
         // 공연장 변경(venueId) 다음에 둔다 - 같은 요청에서 공연장을 바꾸면 새 공연장에 저장되게
@@ -146,7 +153,14 @@ public class AdminConcertService {
         if (req.generalSales() != null) replaceGeneralSales(concert, req.generalSales());
 
         concert.validateState();
-        performanceSync.sync(concert, categoryChanged, req.expectedSongCount());
+        // 새로 추가한 일정은 flush 전에는 id가 없다 - 응답의 scheduleId를 채우려고 먼저 반영한다.
+        // 검사 뒤 동시 요청으로 지울 일정에 참조가 생겼으면 flush(출연 정보 동기화 안의 flush 포함)에서 FK에 걸린다 → 같은 409로 응답
+        try {
+            performanceSync.sync(concert, categoryChanged, req.expectedSongCount());
+            concertRepository.flush();
+        } catch (DataIntegrityViolationException e) {
+            throw concertScheduleGuard.translate(e);
+        }
         return detail(concert);
     }
 
@@ -179,6 +193,12 @@ public class AdminConcertService {
         return AdminConcertDetailResponse.from(concert, solo,
                 presaleRepository.findByConcert_Id(concert.getId()),
                 generalSaleRepository.findByConcert_Id(concert.getId()));
+    }
+
+    /** 공연 행 쓰기 락 - 같은 공연의 일정 수정을 한 줄로 세운다. 락은 트랜잭션이 끝날 때 풀린다. */
+    private Concert lockConcert(Long id) {
+        return concertRepository.findByIdForUpdate(id)
+                .orElseThrow(() -> new BusinessException(ErrorCode.CONCERT_NOT_FOUND));
     }
 
     private Concert findConcert(Long id) {

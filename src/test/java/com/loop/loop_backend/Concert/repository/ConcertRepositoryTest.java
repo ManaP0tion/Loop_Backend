@@ -2,15 +2,20 @@ package com.loop.loop_backend.Concert.repository;
 
 import com.loop.loop_backend.Artist.domain.Artist;
 import com.loop.loop_backend.Artist.domain.Nationality;
+import com.loop.loop_backend.Chat.repository.ChatRoomRepository;
+import com.loop.loop_backend.CompanionPost.repository.CompanionPostRepository;
 import com.loop.loop_backend.Concert.domain.Concert;
 import com.loop.loop_backend.Concert.domain.ConcertCategory;
 import com.loop.loop_backend.CompanionPost.domain.CompanionActivity;
 import com.loop.loop_backend.CompanionPost.domain.CompanionPost;
-import com.loop.loop_backend.CompanionPost.domain.WatchDay;
+import com.loop.loop_backend.Concert.service.ConcertDeletionService;
+import com.loop.loop_backend.ConcertImport.repository.ConcertImportRepository;
+import com.loop.loop_backend.Performance.repository.PerformanceRepository;
 import com.loop.loop_backend.User.domain.AuthProvider;
 import com.loop.loop_backend.User.domain.Gender;
 import com.loop.loop_backend.User.domain.Status;
 import com.loop.loop_backend.User.domain.User;
+import com.loop.loop_backend.support.ConcertFixtures;
 import jakarta.persistence.EntityManager;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -34,6 +39,12 @@ class ConcertRepositoryTest {
     @Autowired
     private EntityManager entityManager;
 
+    // 공연 삭제 회귀 테스트가 공통 삭제 로직을 만들 때 쓴다
+    @Autowired private CompanionPostRepository companionPostRepository;
+    @Autowired private PerformanceRepository performanceRepository;
+    @Autowired private ChatRoomRepository chatRoomRepository;
+    @Autowired private ConcertImportRepository concertImportRepository;
+
     private Concert persistConcert(String title, LocalDate startDate, LocalDate endDate) {
         return persistConcert(title, startDate, endDate, ConcertCategory.STAGE);
     }
@@ -44,13 +55,11 @@ class ConcertRepositoryTest {
 
     private Concert persistConcert(String title, LocalDate startDate, LocalDate endDate,
                                     ConcertCategory category, Artist artist) {
-        Concert concert = Concert.builder()
+        Concert concert = ConcertFixtures.period(Concert.builder()
                 .title(title)
                 .category(category)
-                .startDate(startDate)
-                .endDate(endDate)
                 .artist(artist)
-                .build();
+                .build(), startDate, endDate);
         entityManager.persist(concert);
         return concert;
     }
@@ -90,7 +99,7 @@ class ConcertRepositoryTest {
         CompanionPost post = CompanionPost.builder()
                 .user(user)
                 .concert(concert)
-                .watchDay(WatchDay.DAY1)
+                .schedule(ConcertFixtures.day(concert, 1))
                 .activities(Set.of(CompanionActivity.MEAL, CompanionActivity.PHOTO))
                 .build();
         entityManager.persist(post);
@@ -98,7 +107,9 @@ class ConcertRepositoryTest {
         Long postId = post.getId();
 
         // 예전엔 이 flush()에서 companion_post_activities FK 위반(ConstraintViolationException)이 발생했다.
-        concertRepository.delete(concert);
+        // 공연 삭제는 공통 삭제 로직으로 한다 - 동행글을 일정보다 먼저 지워야 일정 FK에 걸리지 않는다
+        new ConcertDeletionService(concertRepository, companionPostRepository, performanceRepository,
+                chatRoomRepository, concertImportRepository).delete(concert.getId());
         entityManager.flush();
 
         assertThat(concertRepository.findById(concert.getId())).isEmpty();

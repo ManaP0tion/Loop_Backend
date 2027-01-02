@@ -15,6 +15,7 @@ import com.loop.loop_backend.Song.domain.Song;
 import com.loop.loop_backend.User.domain.AuthProvider;
 import com.loop.loop_backend.User.domain.Status;
 import com.loop.loop_backend.User.domain.User;
+import com.loop.loop_backend.support.ConcertFixtures;
 import jakarta.persistence.EntityManager;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -54,10 +55,9 @@ class SetlistPersistenceTest {
     @BeforeEach
     void setUp() {
         yuuri = artistRepository.save(Artist.builder().name("Yuuri").build());
-        concert = concertRepository.save(Concert.builder()
+        concert = concertRepository.save(ConcertFixtures.period(Concert.builder()
                 .title("YUURI LIVE").category(ConcertCategory.STAGE).artist(yuuri)
-                .startDate(LocalDate.of(2026, 11, 20)).endDate(LocalDate.of(2026, 11, 20))
-                .build());
+                .build(), LocalDate.of(2026, 11, 20), LocalDate.of(2026, 11, 20)));
         performance = performanceRepository.save(Performance.solo(concert, yuuri));
         s1 = song("ドライフラワー", 1);
         s2 = song("ベテルギウス", 2);
@@ -78,11 +78,11 @@ class SetlistPersistenceTest {
     }
 
     private Performance festivalLineup(boolean headliner) {
-        Concert festival = concertRepository.save(Concert.builder()
+        Concert festival = concertRepository.save(ConcertFixtures.period(Concert.builder()
                 .title("SUMMER SONIC").category(ConcertCategory.FESTIVAL)
-                .startDate(LocalDate.of(2026, 11, 20)).endDate(LocalDate.of(2026, 11, 21))
-                .build());
-        Performance lineup = Performance.builder().concert(festival).artist(yuuri).day(1).displayOrder(1).build();
+                .build(), LocalDate.of(2026, 11, 20), LocalDate.of(2026, 11, 21)));
+        Performance lineup = Performance.builder().concert(festival).artist(yuuri)
+                .schedule(ConcertFixtures.day(festival, 1)).displayOrder(1).build();
         lineup.changeHeadliner(headliner);
         return performanceRepository.save(lineup);
     }

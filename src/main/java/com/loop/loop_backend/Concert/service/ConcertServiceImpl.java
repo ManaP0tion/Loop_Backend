@@ -1,7 +1,5 @@
 package com.loop.loop_backend.Concert.service;
 
-import com.loop.loop_backend.Artist.domain.Artist;
-import com.loop.loop_backend.Artist.repository.ArtistRepository;
 import com.loop.loop_backend.Concert.domain.Concert;
 import com.loop.loop_backend.Concert.domain.ConcertCategory;
 import com.loop.loop_backend.Concert.dto.CompanionConcertDto;
@@ -9,10 +7,10 @@ import com.loop.loop_backend.Concert.dto.CompanionConcertListDto;
 import com.loop.loop_backend.Concert.dto.ConcertPastDetailDto;
 import com.loop.loop_backend.Concert.dto.ConcertPeriod;
 import com.loop.loop_backend.Concert.dto.ConcertPeriodDto;
-import com.loop.loop_backend.Concert.dto.ConcertRequestDto;
 import com.loop.loop_backend.Concert.dto.ConcertResponseDto;
 import com.loop.loop_backend.Concert.dto.ConcertSection;
 import com.loop.loop_backend.Concert.dto.ConcertSummaryDto;
+import com.loop.loop_backend.Concert.dto.ConcertSummaryWithShowtimesDto;
 import com.loop.loop_backend.Concert.dto.ConcertUpcomingDetailDto;
 import com.loop.loop_backend.Concert.repository.ConcertRepository;
 import com.loop.loop_backend.Concert.repository.ticket.ConcertGeneralSaleRepository;
@@ -23,12 +21,10 @@ import com.loop.loop_backend.Config.RedisConfig;
 import com.loop.loop_backend.ConcertScrap.repository.ConcertScrapRepository;
 import com.loop.loop_backend.Performance.domain.Performance;
 import com.loop.loop_backend.Performance.repository.PerformanceRepository;
-import com.loop.loop_backend.Performance.service.PerformanceSync;
 import com.loop.loop_backend.Setlist.dto.SetlistRankingResponse;
 import com.loop.loop_backend.Setlist.dto.SetlistResultResponse;
 import com.loop.loop_backend.Setlist.service.SetlistResultService;
 import com.loop.loop_backend.Setlist.service.SetlistVoteService;
-import com.loop.loop_backend.Storage.service.S3StorageService;
 import com.loop.loop_backend.TicketAlarm.service.TicketAlarmService;
 import com.loop.loop_backend.common.exception.BusinessException;
 import com.loop.loop_backend.common.exception.ErrorCode;
@@ -39,7 +35,6 @@ import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Pageable;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
-import org.springframework.web.multipart.MultipartFile;
 
 import java.time.LocalDate;
 import java.time.LocalDateTime;
@@ -59,12 +54,10 @@ public class ConcertServiceImpl implements ConcertService {
     private static final int MAX_SECTION_SIZE = 50;
 
     private final ConcertRepository concertRepository;
-    private final ArtistRepository artistRepository;
     private final CompanionPostRepository companionPostRepository;
     // 지금 조회 계열은 안 쓰지만, 동행 인원수까지 보여줄 화면(예: 페스티벌 목록)이 생기면
     // toResponseDtos()에서 다시 쓸 예정이라 필드/메서드 그대로 남겨둠.
     private final CompanionService companionService;
-    private final S3StorageService s3StorageService;
     private final ConcertScrapRepository concertScrapRepository;
     private final ConcertPresaleRepository presaleRepository;
     private final ConcertGeneralSaleRepository generalSaleRepository;
@@ -72,67 +65,10 @@ public class ConcertServiceImpl implements ConcertService {
     private final SetlistVoteService setlistVoteService;
     private final SetlistResultService setlistResultService;
     private final PerformanceRepository performanceRepository;
-    private final PerformanceSync performanceSync;
 
     @Override
-    @Transactional
-    public ConcertResponseDto createConcert(ConcertRequestDto requestDto, MultipartFile image) {
-        Artist artist = resolveArtist(requestDto.getArtistId());
-        Concert concert = Concert.builder()
-                .artist(artist)
-                .title(requestDto.getTitle())
-                .venue(requestDto.getVenue())
-                .startDate(requestDto.getStartDate())
-                .endDate(requestDto.getEndDate())
-                .price(requestDto.getPrice())
-                .ticketUrl(requestDto.getTicketUrl())
-                .showtime(requestDto.getShowtime())
-                .category(requestDto.getCategory())
-                .build();
-        // IDENTITY 전략이라 save() 시점에 즉시 ID가 확정됨 -> 그 ID를 S3 키로 써서 바로 업로드 가능
-        concertRepository.save(concert);
-        performanceSync.sync(concert, false, null);
-
-        String posterUrl = resolvePosterUrl(concert.getId(), image, null);
-        if (posterUrl != null) {
-            concert.updatePosterUrl(posterUrl);
-        }
-        return ConcertResponseDto.from(concert, companionPostRepository.countByConcert_Id(concert.getId()));
-    }
-
-    @Override
-    @Transactional
-    public ConcertResponseDto updateConcert(Long id, ConcertRequestDto requestDto, MultipartFile image) {
-        Concert concert = findConcertOrThrow(id);
-        Artist artist = resolveArtist(requestDto.getArtistId());
-        // 새 이미지가 없으면 기존 posterUrl을 그대로 유지 (수정 시 이미지 없이 다른 필드만 바꾸는 경우 대비)
-        String posterUrl = resolvePosterUrl(id, image, concert.getPosterUrl());
-        ConcertCategory before = concert.getCategory();
-        concert.update(artist, requestDto.getTitle(), posterUrl,
-                requestDto.getVenue(), requestDto.getStartDate(), requestDto.getEndDate(),
-                requestDto.getCategory(), requestDto.getPrice(), requestDto.getTicketUrl(),
-                requestDto.getShowtime());
-        performanceSync.sync(concert, concert.getCategory() != before, null);
-        return ConcertResponseDto.from(concert, companionPostRepository.countByConcert_Id(concert.getId()));
-    }
-
-    // image가 없으면(선택 파라미터) currentPosterUrl을 그대로 반환, 있으면 S3에 업로드하고 새 URL을 반환
-    private String resolvePosterUrl(Long concertId, MultipartFile image, String currentPosterUrl) {
-        if (image == null || image.isEmpty()) {
-            return currentPosterUrl;
-        }
-        return s3StorageService.uploadPublic("concerts", concertId, image);
-    }
-
-    @Override
-    @Transactional
-    public void deleteConcert(Long id) {
-        concertRepository.delete(findConcertOrThrow(id));
-    }
-
-    @Override
-    public ConcertSummaryDto getConcertById(Long id, Long userId) {
-        return ConcertSummaryDto.from(findConcertOrThrow(id));
+    public ConcertSummaryWithShowtimesDto getConcertById(Long id, Long userId) {
+        return ConcertSummaryWithShowtimesDto.from(findConcertOrThrow(id));
     }
 
     @Override
@@ -305,11 +241,5 @@ public class ConcertServiceImpl implements ConcertService {
             throw new BusinessException(ErrorCode.CONCERT_NOT_OPEN);
         }
         return concert;
-    }
-
-    private Artist resolveArtist(Long artistId) {
-        if (artistId == null) return null;
-        return artistRepository.findById(artistId)
-                .orElseThrow(() -> new BusinessException(ErrorCode.ARTIST_NOT_FOUND));
     }
 }

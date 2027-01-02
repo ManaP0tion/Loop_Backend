@@ -12,6 +12,7 @@ import com.loop.loop_backend.User.domain.Gender;
 import com.loop.loop_backend.User.domain.Status;
 import com.loop.loop_backend.User.domain.User;
 import com.loop.loop_backend.Venue.domain.Venue;
+import com.loop.loop_backend.support.ConcertFixtures;
 import jakarta.persistence.EntityManager;
 import org.hibernate.SessionFactory;
 import org.hibernate.stat.Statistics;
@@ -67,9 +68,8 @@ class ConcertListQueryCountTest {
             int n = ++seq;
             Venue venue = Venue.builder().name("공연장 " + n).address("서울특별시 송파구").build();
             em.persist(venue);
-            Concert concert = Concert.builder().title("공연 " + n).category(ConcertCategory.STAGE)
-                    .artist(shareArtist ? sharedArtist : artist("아티스트 " + n))
-                    .startDate(date).endDate(date).build();
+            Concert concert = ConcertFixtures.period(Concert.builder().title("공연 " + n).category(ConcertCategory.STAGE)
+                    .artist(shareArtist ? sharedArtist : artist("아티스트 " + n)).build(), date, date);
             concert.changeVenue(venue);
             em.persist(concert);
             em.persist(ConcertScrap.builder().user(me).concert(concert).build());

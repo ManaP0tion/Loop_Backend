@@ -50,21 +50,15 @@ public class PersonalDataPurgeScheduler {
     }
 
     /**
-     * 관람일 다음 날 10시가 지난 동행 프로필을 삭제한다.
-     * concert.startDate가 있는 글 중 만료된 것만 대상. 날짜 미정(startDate null)인 글은 대상 아님.
+     * 관람일(고른 일정의 날짜) 다음 날 10시가 지난 동행 프로필을 삭제한다.
      */
     private void purgeExpiredCompanionPosts() {
         LocalDateTime now = LocalDateTime.now();
-        // watchDate 최솟값 = startDate (DAY1, ordinal 0). startDate <= 오늘이면 DAY1은 반드시 만료.
-        // DAY4(ordinal 3)까지 고려해 startDate <= 오늘인 글을 후보로 가져와 Java에서 정확히 필터한다.
+        // 관람일 <= 오늘인 글만 DB에서 후보로 가져오고(관람일이 오늘이면 아직 안 지났을 수 있다 - 10시 기준),
+        // 정확한 만료는 isExpired로 가린다. 예전에는 관람일을 시작일 + DAY로 계산해 시작일로 후보를 넓게 잡았다.
         LocalDate today = now.toLocalDate();
-        Specification<CompanionPost> spec = (root, query, cb) -> {
-            var concert = root.join("concert");
-            return cb.and(
-                    cb.isNotNull(concert.get("startDate")),
-                    cb.lessThanOrEqualTo(concert.get("startDate"), today)
-            );
-        };
+        Specification<CompanionPost> spec = (root, query, cb) ->
+                cb.lessThanOrEqualTo(root.get("schedule").get("date"), today);
         List<CompanionPost> candidates = companionPostRepository.findAll(spec);
         List<CompanionPost> expired = candidates.stream()
                 .filter(cp -> cp.isExpired(now))

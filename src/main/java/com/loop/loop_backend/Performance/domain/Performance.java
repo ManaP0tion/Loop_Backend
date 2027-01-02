@@ -2,28 +2,33 @@ package com.loop.loop_backend.Performance.domain;
 
 import com.loop.loop_backend.Artist.domain.Artist;
 import com.loop.loop_backend.Concert.domain.Concert;
+import com.loop.loop_backend.Concert.domain.ConcertSchedule;
 import jakarta.persistence.*;
 import lombok.AccessLevel;
 import lombok.Builder;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
+import org.hibernate.annotations.BatchSize;
 import org.hibernate.annotations.OnDelete;
 import org.hibernate.annotations.OnDeleteAction;
-import org.hibernate.annotations.SortNatural;
 
-import java.time.temporal.ChronoUnit;
+import java.time.LocalDate;
 import java.util.Collection;
-import java.util.SortedSet;
-import java.util.TreeSet;
+import java.util.Collections;
+import java.util.HashSet;
+import java.util.List;
+import java.util.Set;
 
 /**
  * 공연의 아티스트별 출연 정보. 셋리스트·투표가 여기에 붙는다.
  * - 페스티벌: 라인업 한 항목(AD-04). 페스티벌 페이지 라인업과 동행 '꼭 보고 싶은 무대'의 원본.
  *   셋리스트·투표 대상은 헤드라이너(자동 포함)와 관리자가 셋리 투표를 켠 아티스트, 합쳐서 최대 3명(LineupService가 검사).
- * - 단독 공연: 공연 아티스트로 1건(DAY 1, 헤드라이너). 관리자가 따로 만들지 않고 PerformanceSync가 Concert.artist에 맞춘다.
- * 이름·이미지는 Artist 값을 그대로 쓴다. 공연당 아티스트 1건 - 여러 DAY에 나와도 셋리스트·투표는 아티스트당 하나다(PM 확정).
- * 출연 DAY는 days(performance_days)에 둔다. DAY는 날짜가 아니라 1부터 세는 번호 - 동행 WatchDay(ordinal + 1)와 그대로 비교하려고.
- * 공연 기간이 줄어 범위를 벗어난 DAY는 PerformanceSync가 지운다.
+ * - 단독 공연: 공연 아티스트로 1건(헤드라이너). 관리자가 따로 만들지 않고 PerformanceSync가 Concert.artist에 맞춘다.
+ *   출연 일정에 연결하지 않는다 - 단독 공연은 공연 일정 전체가 출연일이다(날짜 미정이어도 만들어진다).
+ * 이름·이미지는 Artist 값을 그대로 쓴다. 공연당 아티스트 1건 - 여러 날에 나와도 셋리스트·투표는 아티스트당 하나다(PM 확정).
+ * 페스티벌 출연일은 DAY 번호가 아니라 공연 일정(ConcertSchedule)을 가리킨다(performance_schedules).
+ * 가운데 날짜가 추가돼 DAY 번호가 밀려도 출연 날짜는 그대로다. DAY 번호는 Concert.dayOf로 그때그때 계산한다.
+ * 출연 중인 일정은 지울 수 없다(서비스 409 + DB FK RESTRICT).
  */
 @Entity
 @Table(name = "performances",
@@ -49,13 +54,24 @@ public class Performance {
     @OnDelete(action = OnDeleteAction.CASCADE)
     private Artist artist;
 
-    /** 출연 DAY. 비어 있을 수 없다(마지막 DAY가 빠지면 출연 정보를 지운다). 헤드라이너는 출연한 모든 DAY에서 헤드라이너다. */
-    @ElementCollection
-    @CollectionTable(name = "performance_days", joinColumns = @JoinColumn(name = "performance_id"))
+    /**
+     * 출연 일정(페스티벌만). 같은 공연의 일정만 들어간다. 페스티벌 라인업은 1개 이상, 단독 공연은 비어 있다.
+     * 헤드라이너는 출연한 모든 날에서 헤드라이너다.
+     * FK: 출연 정보가 지워지면 연결도 지워지고(DB CASCADE - 아티스트 삭제 연쇄 포함),
+     * 일정은 연결이 남아 있으면 지울 수 없다(RESTRICT - 이름으로 409를 구분한다).
+     */
+    @ManyToMany
+    @JoinTable(name = "performance_schedules",
+            joinColumns = @JoinColumn(name = "performance_id",
+                    foreignKey = @ForeignKey(name = "fk_performance_schedule_performance")),
+            inverseJoinColumns = @JoinColumn(name = "schedule_id",
+                    foreignKey = @ForeignKey(name = FK_SCHEDULE)))
     @OnDelete(action = OnDeleteAction.CASCADE)
-    @Column(name = "day_no", nullable = false)
-    @SortNatural
-    private SortedSet<Integer> days = new TreeSet<>();
+    @BatchSize(size = 100) // 여러 출연 정보의 출연 날짜를 읽는 목록(지난 셋리스트 등)에서 한 번에 묶어 읽는다
+    private Set<ConcertSchedule> schedules = new HashSet<>();
+
+    /** performance_schedules → concert_schedules FK 이름. 일정 삭제가 이 제약에 걸리면 라인업 409로 바꾼다. */
+    public static final String FK_SCHEDULE = "fk_performance_schedule_schedule";
 
     // DAY당 개수 제한 없음
     @Column(name = "headliner", nullable = false)
@@ -89,13 +105,13 @@ public class Performance {
 
     /** 페스티벌 라인업 항목. 규칙 위반은 IllegalArgumentException → GlobalExceptionHandler가 400(INVALID_INPUT)으로 응답한다(Concert와 동일). */
     @Builder
-    private Performance(Concert concert, Artist artist, int day, int displayOrder) {
+    private Performance(Concert concert, Artist artist, ConcertSchedule schedule, int displayOrder) {
         if (!concert.isFestival()) {
             throw new IllegalArgumentException("라인업은 페스티벌에만 등록할 수 있다");
         }
         this.concert = concert;
         this.artist = artist;
-        this.days.add(validDay(concert, day));
+        this.schedules.add(ownSchedule(schedule));
         this.displayOrder = displayOrder;
     }
 
@@ -107,7 +123,6 @@ public class Performance {
         Performance p = new Performance();
         p.concert = concert;
         p.artist = artist;
-        p.days.add(1);
         p.headliner = true;
         p.displayOrder = 1;
         p.expectedSongCount = p.defaultSongCount();
@@ -119,33 +134,56 @@ public class Performance {
         return !concert.isFestival() || headliner || setlistVoteEnabled;
     }
 
-    public boolean hasDay(int day) {
-        return days.contains(day);
+    /** 출연 일정(읽기 전용). 바꾸려면 addSchedule·replaceSchedules를 쓴다. */
+    public Set<ConcertSchedule> getSchedules() {
+        return Collections.unmodifiableSet(schedules);
     }
 
-    /** 출연 DAY 추가(라인업에 같은 아티스트를 다른 DAY로 추가할 때). 이미 있는 DAY인지는 호출한 쪽이 먼저 본다(409). */
-    public void addDay(int day) {
-        days.add(validDay(concert, day));
+    public boolean hasSchedule(Long scheduleId) {
+        return schedules.stream().anyMatch(s -> s.getId() != null && s.getId().equals(scheduleId));
     }
 
-    /** 출연 DAY 목록을 통째로 바꾼다. 빈 목록은 400 - 출연을 없애려면 출연 정보를 지운다. */
-    public void replaceDays(Collection<Integer> newDays) {
-        if (newDays == null || newDays.isEmpty()) {
-            throw new IllegalArgumentException("출연 DAY는 1개 이상이어야 한다");
+    /** 출연 일정 추가(라인업에 같은 아티스트를 다른 날로 추가할 때). 이미 있는 날인지는 호출한 쪽이 먼저 본다(409). */
+    public void addSchedule(ConcertSchedule schedule) {
+        requireLineup();
+        schedules.add(ownSchedule(schedule));
+    }
+
+    /** 출연 일정을 통째로 바꾼다. 빈 목록은 400 - 출연을 없애려면 출연 정보를 지운다. */
+    public void replaceSchedules(Collection<ConcertSchedule> newSchedules) {
+        requireLineup();
+        if (newSchedules == null || newSchedules.isEmpty()) {
+            throw new IllegalArgumentException("출연 일정은 1개 이상이어야 한다");
         }
-        SortedSet<Integer> valid = new TreeSet<>();
-        for (Integer day : newDays) {
-            if (day == null) throw new IllegalArgumentException("DAY는 비울 수 없다");
-            valid.add(validDay(concert, day));
-        }
-        days.clear();
-        days.addAll(valid);
+        Set<ConcertSchedule> valid = new HashSet<>();
+        for (ConcertSchedule schedule : newSchedules) valid.add(ownSchedule(schedule));
+        schedules.clear();
+        schedules.addAll(valid);
     }
 
-    /** 공연 기간이 줄었을 때: dayCount를 넘는 DAY를 뺀다. 남은 DAY가 없으면 true - 호출한 쪽이 출연 정보를 지운다. */
-    public boolean dropDaysAfter(int dayCount) {
-        days.removeIf(day -> day > dayCount);
-        return days.isEmpty();
+    /** 출연일의 DAY 번호(오름차순). 표시용 - 공연 일정 목록에서 계산한다(Concert.dayOf). 단독 공연은 빈 목록. */
+    public List<Integer> dayNumbers() {
+        return schedules.stream().map(concert::dayOf).sorted().toList();
+    }
+
+    /** 출연 날짜(오름차순). 단독 공연은 빈 목록 - 공연 일정 전체가 출연일이다. */
+    public List<LocalDate> showDates() {
+        return schedules.stream().map(ConcertSchedule::getDate).sorted().toList();
+    }
+
+    private void requireLineup() {
+        if (!concert.isFestival()) {
+            throw new IllegalArgumentException("단독 공연 출연 정보는 일정에 연결하지 않는다");
+        }
+    }
+
+    /** 같은 공연의 일정만 받는다. 서비스가 공연에서 찾아 넘기지만, 다른 공연의 일정이 섞이지 않게 한 번 더 막는다. */
+    private ConcertSchedule ownSchedule(ConcertSchedule schedule) {
+        if (schedule == null) throw new IllegalArgumentException("출연 일정은 비울 수 없다");
+        if (concert.findSchedule(schedule.getId()).isEmpty()) {
+            throw new IllegalArgumentException("이 공연의 일정이 아니다");
+        }
+        return schedule;
     }
 
     /** 헤드라이너로 지정할 때 예상 곡 수가 비어 있으면 기본값을 넣는다. 해제해도 값은 남긴다(다시 지정하면 그대로 쓴다). */
@@ -202,22 +240,5 @@ public class Performance {
         int mine = this.displayOrder;
         this.displayOrder = other.displayOrder;
         other.displayOrder = mine;
-    }
-
-    /** 공연 일수. 기간 미정이면 0 - 이때는 어떤 DAY도 등록할 수 없다. */
-    public static int dayCount(Concert concert) {
-        if (concert.getStartDate() == null || concert.getEndDate() == null) return 0;
-        return (int) ChronoUnit.DAYS.between(concert.getStartDate(), concert.getEndDate()) + 1;
-    }
-
-    private static int validDay(Concert concert, int day) {
-        int days = dayCount(concert);
-        if (days == 0) {
-            throw new IllegalArgumentException("공연 기간 없이 라인업 DAY를 정할 수 없다");
-        }
-        if (day < 1 || day > days) {
-            throw new IllegalArgumentException("DAY는 1~" + days + " 사이: " + day);
-        }
-        return day;
     }
 }

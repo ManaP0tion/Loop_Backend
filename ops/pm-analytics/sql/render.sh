@@ -15,7 +15,8 @@ OUT="${OUT_DIR:-$HOME/pm-analytics-sql}"
 mkdir -p "$OUT"
 
 for f in 01-schemas-and-definer.sql 02-views.sql 02a-definer-grants.sql 03-pm-reader.sql 03a-pm-reader-grants.sql \
-         04-verify-as-pm.sql 05-revoke-broad-grants.sql 95-restore-broad-grants.sql 99-rollback.sql; do
+         04-verify-as-pm.sql 05-revoke-broad-grants.sql 07-concert-schedules-cleanup.sql 08-concert-schedules-compare.sql \
+         95-restore-broad-grants.sql 96-concert-schedules-restore.sql 99-rollback.sql; do
   sed -e "s/__APP_DB__/$APP_DB/g" -e "s/__PM_HOST__/$PM_HOST/g" "$HERE/$f" > "$OUT/$f"
 done
 if grep -l '__[A-Z_]*__' "$OUT"/*.sql; then echo "치환되지 않은 자리표시자가 있다"; exit 1; fi

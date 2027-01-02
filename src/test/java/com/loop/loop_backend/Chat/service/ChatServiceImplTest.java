@@ -18,6 +18,8 @@ import com.loop.loop_backend.Chat.repository.ChatRoomRepository;
 import com.loop.loop_backend.Chat.repository.MessageRepository;
 import com.loop.loop_backend.CompanionPost.domain.CompanionPost;
 import com.loop.loop_backend.CompanionPost.repository.CompanionPostRepository;
+import com.loop.loop_backend.Concert.domain.Concert;
+import com.loop.loop_backend.Concert.domain.ConcertCategory;
 import com.loop.loop_backend.Mail.service.MailService;
 import com.loop.loop_backend.Report.repository.ReportRepository;
 import com.loop.loop_backend.Storage.service.S3StorageService;
@@ -27,6 +29,7 @@ import com.loop.loop_backend.User.domain.User;
 import com.loop.loop_backend.User.repository.UserRepository;
 import com.loop.loop_backend.common.exception.BusinessException;
 import com.loop.loop_backend.common.exception.ErrorCode;
+import com.loop.loop_backend.support.ConcertFixtures;
 import jakarta.persistence.EntityManager;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -47,6 +50,7 @@ import org.springframework.transaction.support.TransactionCallback;
 import org.springframework.transaction.support.TransactionTemplate;
 import org.springframework.web.multipart.MultipartFile;
 
+import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.util.ArrayList;
 import java.util.Comparator;
@@ -531,7 +535,12 @@ class ChatServiceImplTest {
     // 자기 방 목록/상세를 열면 자기 자신의 동행글 id가 "상대방 동행글 id" 자리에 노출됐었다.
 
     private CompanionPost companionPost(long id, User owner) {
-        CompanionPost post = CompanionPost.builder().user(owner).build();
+        // 동행글은 공연의 일정 하나를 관람일로 가진다 - 이 테스트는 관람일과 상관없어 하루짜리 공연으로 둔다
+        Concert concert = Concert.builder().title("공연").category(ConcertCategory.STAGE).build();
+        ReflectionTestUtils.setField(concert, "id", 1L);
+        ConcertFixtures.withScheduleIds(ConcertFixtures.scheduled(concert, LocalDate.now().plusYears(1)));
+        CompanionPost post = CompanionPost.builder().user(owner).concert(concert)
+                .schedule(ConcertFixtures.day(concert, 1)).build();
         ReflectionTestUtils.setField(post, "id", id);
         return post;
     }

@@ -16,8 +16,9 @@ import java.util.List;
 public record LineupAddRequest(
 
         @NotNull
-        @Schema(description = "DAY 번호(1부터). 하루 페스티벌이면 1", example = "1", requiredMode = Schema.RequiredMode.REQUIRED)
-        Integer day,
+        @Schema(description = "출연할 공연 일정 id(공연 상세의 schedules[].scheduleId). 이 공연의 일정이 아니면 400",
+                example = "101", requiredMode = Schema.RequiredMode.REQUIRED)
+        Long scheduleId,
 
         @Schema(description = "DB 선택: 아티스트 PK 목록. 순서대로 라인업 맨 뒤에 붙는다", example = "[3, 7]",
                 types = {"array", "null"})

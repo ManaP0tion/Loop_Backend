@@ -3,8 +3,6 @@ package com.loop.loop_backend.CompanionPost.repository;
 import com.loop.loop_backend.Block.domain.Block;
 import com.loop.loop_backend.CompanionPost.domain.CompanionActivity;
 import com.loop.loop_backend.CompanionPost.domain.CompanionPost;
-import com.loop.loop_backend.CompanionPost.domain.WatchDay;
-import com.loop.loop_backend.Concert.domain.Concert;
 import com.loop.loop_backend.User.domain.AgeGroup;
 import com.loop.loop_backend.User.domain.Gender;
 import com.loop.loop_backend.User.domain.Status;
@@ -16,7 +14,6 @@ import jakarta.persistence.criteria.Subquery;
 import org.springframework.data.jpa.domain.Specification;
 
 import java.time.LocalDate;
-import java.util.Arrays;
 import java.util.List;
 
 public final class CompanionPostSpecifications {
@@ -28,8 +25,9 @@ public final class CompanionPostSpecifications {
         return (root, query, cb) -> cb.equal(root.get("concert").get("id"), concertId);
     }
 
-    public static Specification<CompanionPost> watchDayEquals(WatchDay watchDay) {
-        return (root, query, cb) -> cb.equal(root.get("watchDay"), watchDay);
+    /** 관람일(공연 일정) 일치. */
+    public static Specification<CompanionPost> scheduleIdEquals(Long scheduleId) {
+        return (root, query, cb) -> cb.equal(root.get("schedule").get("id"), scheduleId);
     }
 
     public static Specification<CompanionPost> hasActivity(CompanionActivity activity) {
@@ -86,23 +84,11 @@ public final class CompanionPostSpecifications {
         };
     }
 
-    // 관람일(콘서트 startDate + watchDay)이 지나지 않은 프로필만 (매칭용 목록/카운트 전용, 상세 조회는 별도 처리)
-    // cutoff 날짜를 cutoff.minusDays(N)으로 역산해서 비교 - DB 방언에 상관없이 동작하도록 DB 컬럼 연산 대신 파라미터 쪽에서 계산.
-    // cutoff는 ExpiryCutoff.cutoffDate()로 계산한다(관람일 다음날 오전 10시까지는 유효).
+    // 관람일(고른 일정의 날짜)이 지나지 않은 프로필만 (매칭용 목록/카운트 전용, 상세 조회는 별도 처리)
+    // cutoff는 ExpiryCutoff.cutoffDate()로 계산한다(관람일 다음날 오전 10시까지는 유효) - 관람일 >= cutoff면 아직 유효.
+    // 예전에는 DAY 번호마다 시작일 + n일을 역산해 비교했지만, 이제 관람일이 일정의 날짜라 DB 컬럼 하나로 비교한다.
     public static Specification<CompanionPost> watchDayNotExpired(LocalDate cutoff) {
-        return (root, query, cb) -> {
-            Join<CompanionPost, Concert> concert = root.join("concert");
-
-            Predicate[] perDay = Arrays.stream(WatchDay.values())
-                    .map(day -> cb.and(
-                            cb.equal(root.get("watchDay"), day),
-                            cb.or(
-                                    cb.isNull(concert.get("startDate")),
-                                    cb.greaterThanOrEqualTo(concert.get("startDate"), cutoff.minusDays(day.ordinal())))))
-                    .toArray(Predicate[]::new);
-
-            return cb.or(perDay);
-        };
+        return (root, query, cb) -> cb.greaterThanOrEqualTo(root.get("schedule").get("date"), cutoff);
     }
 
     // 조회자가 선택한 작성자 성별 필터 (null이면 필터 없음)

@@ -1,5 +1,7 @@
 package com.loop.loop_backend.ConcertImport.kopis;
 
+import com.loop.loop_backend.Concert.domain.ConcertSchedule;
+
 import java.time.DayOfWeek;
 import java.time.LocalDate;
 import java.time.LocalTime;
@@ -14,7 +16,8 @@ import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
 /**
- * KOPIS 공연 시간 안내(dtguidance)를 DAY별 공연 시각 기본값으로 바꾼다. 관리자가 수정 화면에서 고칠 수 있는 기본값이다.
+ * KOPIS 공연 기간 + 공연 시간 안내(dtguidance)를 공연 일정(날짜별 시각) 기본값으로 바꾼다. 관리자가 수정 화면에서 고칠 수 있다.
+ * KOPIS 해석은 여기서만 한다 - Concert는 만들어진 일정 목록을 받을 뿐 KOPIS 형식을 모른다(어드민 등록과 같은 replaceSchedules).
  *
  * KOPIS는 날짜별 시각이 아니라 "요일(시각)" 문장을 준다. 실제 대중음악 공연 150건(2026-10 조회)의 형식:
  *   토요일(19:00)                                   - 요일 하나 (80%)
@@ -36,10 +39,25 @@ public final class KopisShowtimes {
     private KopisShowtimes() {}
 
     /**
+     * KOPIS 공연의 일정: 시작일~종료일의 모든 날짜를 일정으로 만들고, 시간 안내로 정할 수 있는 날만 시각을 넣는다(나머지는 null).
+     * KOPIS는 날짜별 일정이 아니라 기간 + 요일별 시간만 주므로, 시각이 없는 날이 실제로 공연이 없는 날인지 알 수 없다 -
+     * 그래서 날짜를 빼지 않고 모두 만든다(요청서 4-8). 공연이 없는 날은 관리자가 확인해서 지운다.
+     * 기간을 모르면(둘 중 하나라도 없거나 거꾸로면) 빈 목록 = 날짜 미정.
+     */
+    public static List<ConcertSchedule.Slot> schedules(String dtguidance, LocalDate startDate, LocalDate endDate) {
+        List<LocalTime> times = startTimesByDay(dtguidance, startDate, endDate);
+        List<ConcertSchedule.Slot> slots = new ArrayList<>(times.size());
+        for (int i = 0; i < times.size(); i++) {
+            slots.add(new ConcertSchedule.Slot(startDate.plusDays(i), times.get(i)));
+        }
+        return slots;
+    }
+
+    /**
      * 공연 기간의 DAY 순서대로 시작 시각을 돌려준다(개수 = 공연 일수, 못 정한 DAY는 null).
      * 기간을 모르면 DAY를 만들 수 없어 빈 목록이다.
      */
-    public static List<LocalTime> startTimesByDay(String dtguidance, LocalDate startDate, LocalDate endDate) {
+    static List<LocalTime> startTimesByDay(String dtguidance, LocalDate startDate, LocalDate endDate) {
         if (startDate == null || endDate == null || startDate.isAfter(endDate)) return List.of();
 
         Map<DayOfWeek, List<LocalTime>> byWeekday = new EnumMap<>(DayOfWeek.class);

@@ -83,6 +83,11 @@ public enum ErrorCode {
     ITUNES_AUTO_LINK_ALREADY_RUNNING(409, "iTunes 자동 연결이 이미 실행 중입니다. 끝난 뒤 다시 시도해 주세요."),
     SONG_FETCH_ALL_ALREADY_RUNNING(409, "iTunes 자동 연결 또는 곡 일괄 불러오기가 이미 실행 중입니다. 끝난 뒤 다시 시도해 주세요."),
     VENUE_NOT_FOUND(404, "공연장을 찾을 수 없습니다."),
+    // 공연 일정: 다른 공연의 일정·없는 일정(날짜 미정 공연 포함)·작성 중 지워진 일정을 고른 경우
+    INVALID_CONCERT_SCHEDULE(400, "이 공연의 일정이 아닙니다."),
+    // 일정 삭제·날짜 변경 보호. 둘 다 걸리면 동행 쪽을 먼저 돌려준다(유저가 쓴 글이라 관리자가 정리할 수 없다)
+    CONCERT_SCHEDULE_HAS_COMPANION(409, "동행 프로필이 있는 공연 날짜는 지우거나 바꿀 수 없습니다."),
+    CONCERT_SCHEDULE_HAS_LINEUP(409, "라인업이 있는 공연 날짜는 지우거나 바꿀 수 없습니다. 라인업에서 그 날짜를 먼저 빼 주세요."),
 
     // TicketAlarm 도메인
     TICKET_SCHEDULE_NOT_FOUND(400, "예매 일정이 없어 알림을 켤 수 없습니다."),

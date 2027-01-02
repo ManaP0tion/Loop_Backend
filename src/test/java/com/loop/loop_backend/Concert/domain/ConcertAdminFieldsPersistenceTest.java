@@ -19,7 +19,6 @@ import java.time.LocalTime;
 import java.util.List;
 
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.assertj.core.groups.Tuple.tuple;
 
 // 공연 관리자 입력 항목(AD-01) 저장 요구사항:
 // - 새로 만드는 공연은 비공개로 시작한다. 이 항목이 생기기 전부터 있던 공연은 공개로 남는다. (숙소는 공연장 단위 - VenueLodgingPersistenceTest)
@@ -64,7 +63,7 @@ class ConcertAdminFieldsPersistenceTest {
         Concert found = concertRepository.findById(saved.getId()).orElseThrow();
         assertThat(found.isPublished()).isFalse();
         assertThat(found.getTitleAliases()).isEmpty();
-        assertThat(found.getShowtimes()).isEmpty();
+        assertThat(found.getSchedules()).isEmpty();
     }
 
     @Test
@@ -97,19 +96,24 @@ class ConcertAdminFieldsPersistenceTest {
         Concert concert = concertRepository.save(Concert.builder()
                 .title("YOASOBI ASIA TOUR")
                 .category(ConcertCategory.STAGE)
-                .startDate(LocalDate.of(2026, 12, 5))
-                .endDate(LocalDate.of(2026, 12, 6))
-                .showtimes(List.of(
-                        new ConcertShowtime(LocalDate.of(2026, 12, 6), null),               // 시각 미정
-                        new ConcertShowtime(LocalDate.of(2026, 12, 5), LocalTime.of(18, 0))))
                 .build());
+        // 저장 순서가 날짜순이 아니어도 날짜순으로 읽히는지 보려고 DB에 직접, 늦은 날짜를 먼저 넣는다
+        insertSchedule(concert.getId(), "2026-12-06", null);       // 시각 미정
+        insertSchedule(concert.getId(), "2026-12-05", "18:00:00");
         flushAndClear();
 
-        List<ConcertShowtime> showtimes = concertRepository.findById(concert.getId()).orElseThrow().getShowtimes();
-        assertThat(showtimes).extracting(ConcertShowtime::getDate)
+        List<ConcertSchedule> schedules = concertRepository.findById(concert.getId()).orElseThrow().getSchedules();
+        assertThat(schedules).extracting(ConcertSchedule::getDate)
                 .containsExactly(LocalDate.of(2026, 12, 5), LocalDate.of(2026, 12, 6));
-        assertThat(showtimes.get(0).getStartTime()).isEqualTo(LocalTime.of(18, 0));
-        assertThat(showtimes.get(1).getStartTime()).isNull();
+        assertThat(schedules.get(0).getStartTime()).isEqualTo(LocalTime.of(18, 0));
+        assertThat(schedules.get(1).getStartTime()).isNull();
+    }
+
+    private void insertSchedule(Long concertId, String date, String startTime) {
+        em.createNativeQuery("INSERT INTO concert_schedules (concert_id, show_date, start_time) VALUES (:c, :d, :t)")
+                .setParameter("c", concertId).setParameter("d", LocalDate.parse(date))
+                .setParameter("t", startTime == null ? null : LocalTime.parse(startTime))
+                .executeUpdate();
     }
 
     // ---------- 선예매·일반예매 ----------
@@ -153,8 +157,8 @@ class ConcertAdminFieldsPersistenceTest {
                 .title("YUURI LIVE [서울]")
                 .category(ConcertCategory.STAGE)
                 .titleAliases(List.of("유우리"))
-                .showtimes(List.of(new ConcertShowtime(LocalDate.of(2026, 12, 5), LocalTime.of(18, 0))))
                 .build());
+        concert.replaceSchedules(List.of(new ConcertSchedule.Slot(LocalDate.of(2026, 12, 5), LocalTime.of(18, 0))));
         presaleRepository.save(ConcertPresale.builder().concert(concert).build());
         generalSaleRepository.save(ConcertGeneralSale.builder().concert(concert).build());
         flushAndClear();
@@ -163,7 +167,7 @@ class ConcertAdminFieldsPersistenceTest {
 
     private void assertNoChildRows(Long concertId) {
         assertThat(countRows("concert_title_aliases", concertId)).isZero();
-        assertThat(countRows("concert_showtimes", concertId)).isZero();
+        assertThat(countRows("concert_schedules", concertId)).isZero();
         assertThat(countRows("concert_presales", concertId)).isZero();
         assertThat(countRows("concert_general_sales", concertId)).isZero();
     }

@@ -14,6 +14,7 @@ GRANT SELECT ON loop_analytics.v_users                     TO 'pm_reader'@'__PM_
 GRANT SELECT ON loop_analytics.v_marketing_consent         TO 'pm_reader'@'__PM_HOST__';
 -- 공연·예매
 GRANT SELECT ON loop_analytics.v_concerts                  TO 'pm_reader'@'__PM_HOST__';
+GRANT SELECT ON loop_analytics.v_concert_schedules         TO 'pm_reader'@'__PM_HOST__';
 GRANT SELECT ON loop_analytics.v_concert_showtimes         TO 'pm_reader'@'__PM_HOST__';
 GRANT SELECT ON loop_analytics.v_concert_presales          TO 'pm_reader'@'__PM_HOST__';
 GRANT SELECT ON loop_analytics.v_concert_general_sales     TO 'pm_reader'@'__PM_HOST__';
@@ -26,6 +27,7 @@ GRANT SELECT ON loop_analytics.v_favorite_artists          TO 'pm_reader'@'__PM_
 GRANT SELECT ON loop_analytics.v_concert_scraps            TO 'pm_reader'@'__PM_HOST__';
 -- 셋리스트·투표
 GRANT SELECT ON loop_analytics.v_performances              TO 'pm_reader'@'__PM_HOST__';
+GRANT SELECT ON loop_analytics.v_performance_schedules     TO 'pm_reader'@'__PM_HOST__';
 GRANT SELECT ON loop_analytics.v_performance_days          TO 'pm_reader'@'__PM_HOST__';
 GRANT SELECT ON loop_analytics.v_setlists                  TO 'pm_reader'@'__PM_HOST__';
 GRANT SELECT ON loop_analytics.v_setlist_songs             TO 'pm_reader'@'__PM_HOST__';

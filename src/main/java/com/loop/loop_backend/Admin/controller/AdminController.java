@@ -17,6 +17,7 @@ import com.loop.loop_backend.CompanionPost.domain.CompanionPost;
 import com.loop.loop_backend.CompanionPost.repository.CompanionPostRepository;
 import com.loop.loop_backend.Concert.domain.Concert;
 import com.loop.loop_backend.Concert.domain.ConcertCategory;
+import com.loop.loop_backend.Concert.service.ConcertDeletionService;
 import com.loop.loop_backend.ConcertImport.domain.ConcertImport;
 import com.loop.loop_backend.ConcertImport.domain.ImportStatus;
 import com.loop.loop_backend.ConcertImport.kopis.KopisSyncService;
@@ -120,6 +121,7 @@ public class AdminController {
     private final ArtistImageCopyService artistImageCopyService;
     private final ConcertImportRepository concertImportRepository;
     private final ConcertImportService concertImportService;
+    private final ConcertDeletionService concertDeletionService;
 
     // ================= DASHBOARD =================
 
@@ -641,13 +643,8 @@ public class AdminController {
     @Transactional
     @CacheEvict(cacheNames = RedisConfig.CONCERT_LIST_CACHE, allEntries = true)
     public ResponseEntity<CommonResponse<Void>> deleteConcert(@PathVariable Long id) {
-        if (!concertRepository.existsById(id)) throw new BusinessException(ErrorCode.CONCERT_NOT_FOUND);
-        // CompanionPost.concert ON DELETE CASCADE → 동행 프로필 함께 삭제. 채팅방은 ChatRoom.post SET_NULL 로 보존.
-        // ChatRoom.concertId는 post와 별개로 저장된 스냅샷이라 DB 캐스케이드가 안 닿으므로, 여기서 직접 정리해서
-        // 삭제된 공연 id를 계속 들고 있는 유령 참조가 안 남게 한다.
-        chatRoomRepository.clearConcertId(id);
-        concertImportService.markDeletedByConcert(id);
-        concertRepository.deleteById(id);
+        // 동행글·출연 정보를 먼저 지우고 공연을 지운다(일정 FK), 채팅방·수집 공연 정리 포함 - 아티스트 삭제와 같은 규칙
+        concertDeletionService.delete(id);
         return ResponseEntity.ok(CommonResponse.success(null));
     }
 

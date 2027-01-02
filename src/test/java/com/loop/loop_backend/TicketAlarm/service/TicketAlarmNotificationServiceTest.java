@@ -17,6 +17,7 @@ import com.loop.loop_backend.User.domain.Gender;
 import com.loop.loop_backend.User.domain.Status;
 import com.loop.loop_backend.User.domain.User;
 import com.loop.loop_backend.User.repository.UserRepository;
+import com.loop.loop_backend.support.ConcertFixtures;
 import jakarta.persistence.EntityManager;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -67,8 +68,8 @@ class TicketAlarmNotificationServiceTest {
     }
 
     private Concert concert(String title, boolean published) {
-        Concert concert = Concert.builder().title(title).category(ConcertCategory.STAGE)
-                .startDate(LocalDate.of(2026, 12, 20)).endDate(LocalDate.of(2026, 12, 20)).build();
+        Concert concert = ConcertFixtures.period(Concert.builder().title(title).category(ConcertCategory.STAGE).build(),
+                LocalDate.of(2026, 12, 20), LocalDate.of(2026, 12, 20));
         concert.changePublished(published, LocalDateTime.now());
         return concertRepository.save(concert);
     }

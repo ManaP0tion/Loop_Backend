@@ -30,7 +30,7 @@ GRANT SELECT (id, artist_id, venue_id, kopis_id, title, category, start_date, en
               price, published, published_at, new_concert_notified_at, companion_status,
               ticket_url, ticket_vendors, official_site_url, instagram_url, x_url)
   ON `__APP_DB__`.concerts TO 'analytics_definer'@'localhost';
-GRANT SELECT (concert_id, show_date, start_time) ON `__APP_DB__`.concert_showtimes TO 'analytics_definer'@'localhost';
+GRANT SELECT (id, concert_id, show_date, start_time) ON `__APP_DB__`.concert_schedules TO 'analytics_definer'@'localhost';
 GRANT SELECT (id, concert_id, opens_at, vendors) ON `__APP_DB__`.concert_presales TO 'analytics_definer'@'localhost';
 GRANT SELECT (id, concert_id, opens_at, vendors) ON `__APP_DB__`.concert_general_sales TO 'analytics_definer'@'localhost';
 GRANT SELECT (id, name, address, capacity_min, capacity, latitude, longitude, lodging_visible, seat_view_url, created_at)
@@ -50,7 +50,7 @@ GRANT SELECT (user_id, concert_id, created_at) ON `__APP_DB__`.concert_scraps TO
 -- 셋리스트·투표
 GRANT SELECT (id, concert_id, artist_id, headliner, setlist_vote_enabled, display_order, expected_song_count)
   ON `__APP_DB__`.performances TO 'analytics_definer'@'localhost';
-GRANT SELECT (performance_id, day_no) ON `__APP_DB__`.performance_days TO 'analytics_definer'@'localhost';
+GRANT SELECT (performance_id, schedule_id) ON `__APP_DB__`.performance_schedules TO 'analytics_definer'@'localhost';
 GRANT SELECT (id, performance_id, type, tour_name, performed_on, venue_name, result_mail_sent_at)
   ON `__APP_DB__`.setlists TO 'analytics_definer'@'localhost';
 GRANT SELECT (setlist_id, position, song_id) ON `__APP_DB__`.setlist_songs TO 'analytics_definer'@'localhost';
@@ -59,7 +59,7 @@ GRANT SELECT (id, user_id, performance_id, result_mail_consent, updated_at)
 GRANT SELECT (vote_id, song_id) ON `__APP_DB__`.setlist_vote_songs TO 'analytics_definer'@'localhost';
 
 -- 동행
-GRANT SELECT (id, user_id, concert_id, watch_day, watch_style, visible, same_gender_only, created_at, updated_at)
+GRANT SELECT (id, user_id, concert_id, schedule_id, watch_style, visible, same_gender_only, created_at, updated_at)
   ON `__APP_DB__`.companion_posts TO 'analytics_definer'@'localhost';
 GRANT SELECT (companion_post_id, activity) ON `__APP_DB__`.companion_post_activities TO 'analytics_definer'@'localhost';
 GRANT SELECT (user_id, companion_post_id, created_at) ON `__APP_DB__`.companion_hearts TO 'analytics_definer'@'localhost';

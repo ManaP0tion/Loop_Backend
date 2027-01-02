@@ -74,7 +74,8 @@ public class AdminConcertController {
 
     @GetMapping("/{id}")
     @Operation(summary = "공연 상세 (수정 화면용)",
-            description = "관리자 입력 항목을 모두 돌려준다. showtimes는 공연 기간의 모든 DAY가 순서대로 나오고 미정인 DAY는 startTime이 null이다.")
+            description = "관리자 입력 항목을 모두 돌려준다. schedules는 저장된 공연 일정이 날짜순으로 나오고(scheduleId·DAY·날짜·시각), " +
+                    "시각이 미정이면 startTime이 null이다. startDate·endDate는 일정의 첫날·마지막 날(읽기 전용).")
     @ApiResponses({
             @ApiResponse(responseCode = "200", description = "조회 성공"),
             @ApiResponse(responseCode = "404", description = "공연 없음",
@@ -89,14 +90,15 @@ public class AdminConcertController {
     @Operation(summary = "공연 직접 등록",
             description = "KOPIS에 없는 공연용. **항상 비공개로 생성**된다. 포스터는 생성 후 POST /{id}/image로 올리고, " +
                     "필수값을 채운 뒤 수정 API에서 published=true로 공개한다.\n\n" +
-                    "**필수**: category, title. 공연 시각(showtimes)은 DAY 순서대로 시각만 보내며 개수는 공연 일수와 같아야 한다. " +
+                    "**필수**: category, title. 공연 일정(schedules)은 날짜별로 `{ date, startTime }`을 보낸다 - 이어지지 않은 날짜도 되고 " +
+                    "순서는 상관없다(날짜순으로 저장, DAY도 날짜순). 시각 미정은 null, 같은 날짜가 두 번이면 400. " +
                     "예매 정보(presales, generalSales)도 함께 보낼 수 있다(블록마다 예매 일시 + 예매처, 예매처 이름 필수).\n\n" +
                     "**숙소(lodgingVisible, lodgingUrl)**는 venueId의 공연장에 저장된다 - 같은 공연장의 다른 공연에도 반영. " +
                     "venueId 없이 노출을 켜거나 링크를 넣으면 400(false·\"\"는 무시).")
     @ApiResponses({
             @ApiResponse(responseCode = "200", description = "등록 성공 (비공개)"),
             @ApiResponse(responseCode = "400",
-                    description = "필수값 누락, 시작일 > 종료일, 공연 시각 개수 불일치, 예매처 이름 누락, 페스티벌에 아티스트·예상 곡 수, " +
+                    description = "필수값 누락, 공연 일정의 날짜 누락·중복·형식 오류, 예매처 이름 누락, 페스티벌에 아티스트·예상 곡 수, " +
                             "숙소 노출인데 딥링크 없음 등 - 필드 구분 없이 하나로 응답",
                     content = @Content(examples = @ExampleObject(value = INVALID_INPUT_EXAMPLE))),
             @ApiResponse(responseCode = "404", description = "없는 공연장·아티스트")
@@ -115,7 +117,7 @@ public class AdminConcertController {
                     "| 필드 종류 | 보내면 | null·안 보냄 |\n" +
                     "|---|---|---|\n" +
                     "| 값 (title, venueId 등) | 그 값으로 변경 | 유지 |\n" +
-                    "| 목록 (titleAliases, showtimes, artistIds, presales, generalSales) | 통째로 교체, `[]`는 비움 | 유지 |\n" +
+                    "| 목록 (titleAliases, schedules, artistIds, presales, generalSales) | 보낸 목록이 새 상태, `[]`는 비움 | 유지 |\n" +
                     "| lodgingUrl, officialSiteUrl, instagramUrl, xUrl | `\"\"`이면 비움 | 유지 |\n\n" +
                     "**관련 상품**은 공연이 아니라 아티스트에 등록한다(PUT /api/admin/artists/{id}/products).\n\n" +
                     "**숙소(lodgingVisible, lodgingUrl)**는 공연이 아니라 **연결된 공연장에 저장**된다 - " +
@@ -124,8 +126,14 @@ public class AdminConcertController {
                     "온오프만 바꿀 때는 `{\"lodgingVisible\": true}`처럼 노출 여부만 보내면 딥링크는 유지된다.\n\n" +
                     "**공개 전환**: 수정 화면의 토글 값을 published로 보낸다. **저장 결과가 공개 상태면** 필수값" +
                     "(유형·공연명·포스터·기간·공연장, 내한 공연이면 아티스트 1명)을 검사하고, 빠지면 400. 비공개는 빈 칸이 있어도 저장된다.\n\n" +
-                    "**공연 시각**: DAY 순서대로 시각만 보낸다(개수 = 공연 일수). 기간만 바꾸고 시각을 안 보내면 같은 날짜의 시각은 유지, " +
-                    "새 기간 밖은 삭제, 새로 생긴 DAY는 미정.\n\n" +
+                    "**공연 일정(schedules)**: 날짜별 `{ date, startTime }` 목록 전체를 보낸다. 날짜로 기존 일정과 맞춰서, 같은 날짜는 " +
+                    "같은 일정(scheduleId 유지)에 시각만 반영하고, 새 날짜는 추가, 빠진 날짜는 삭제한다. 날짜를 바꾸는 것은 삭제 + 추가다. " +
+                    "`[]`는 날짜 미정. startDate·endDate는 일정의 첫날·마지막 날로 자동으로 바뀐다(따로 보내지 않는다).\n\n" +
+                    "**일정 보호(409)**: 지워지는 날짜(빠진 날짜·바뀐 날짜)에 동행 프로필이 있으면 CONCERT_SCHEDULE_HAS_COMPANION, " +
+                    "라인업이 있으면 CONCERT_SCHEDULE_HAS_LINEUP(둘 다면 동행 쪽). 시각만 바꾸거나 날짜를 추가해 DAY 번호만 밀리는 것은 된다. " +
+                    "409면 이 요청의 다른 변경도 모두 반영되지 않는다. " +
+                    "페스티벌을 단독 공연으로 바꾸면서 라인업이 있는 날짜를 함께 지우면 409다 - 유형 변경과 날짜 삭제를 따로 저장한다" +
+                    "(유형을 먼저 바꾸면 라인업이 지워져 그 뒤 날짜를 지울 수 있다).\n\n" +
                     "**예매 정보(presales, generalSales)**: 수정 화면의 저장 버튼 하나로 함께 저장한다. 블록마다 " +
                     "`{ opensAt, vendors: [{ name, url }] }` - 예매 일시는 미정이면 null, 예매처 이름은 필수, 링크는 선택. " +
                     "목록을 보내면 기존 블록을 모두 지우고 새로 만들어서 블록 id가 바뀐다.\n\n" +
@@ -134,11 +142,15 @@ public class AdminConcertController {
     @ApiResponses({
             @ApiResponse(responseCode = "200", description = "수정 성공"),
             @ApiResponse(responseCode = "400",
-                    description = "공개 상태인데 필수값 누락, 공연명 빈 값, 시작일 > 종료일, 공연 시각 개수 불일치, 예매처 이름 누락, " +
+                    description = "공개 상태인데 필수값 누락(일정을 모두 비운 경우 포함), 공연명 빈 값, 공연 일정의 날짜 누락·중복·형식 오류, 예매처 이름 누락, " +
                             "페스티벌에 아티스트·예상 곡 수, 숙소 노출인데 딥링크 없음, 상품 링크·이미지 주소 누락 또는 http/https가 아님 등 - 필드 구분 없이 하나로 응답",
                     content = @Content(examples = @ExampleObject(value = INVALID_INPUT_EXAMPLE))),
             @ApiResponse(responseCode = "404", description = "없는 공연·공연장·아티스트",
-                    content = @Content(examples = @ExampleObject(value = CONCERT_NOT_FOUND_EXAMPLE)))
+                    content = @Content(examples = @ExampleObject(value = CONCERT_NOT_FOUND_EXAMPLE))),
+            @ApiResponse(responseCode = "409", description = "지우려는 날짜에 동행 프로필 또는 라인업이 있음(동행 쪽이 먼저)",
+                    content = @Content(examples = {
+                            @ExampleObject(name = "동행 프로필", value = "{\"success\":false,\"message\":\"동행 프로필이 있는 공연 날짜는 지우거나 바꿀 수 없습니다.\",\"code\":409}"),
+                            @ExampleObject(name = "라인업", value = "{\"success\":false,\"message\":\"라인업이 있는 공연 날짜는 지우거나 바꿀 수 없습니다. 라인업에서 그 날짜를 먼저 빼 주세요.\",\"code\":409}")}))
     })
     public ResponseEntity<CommonResponse<AdminConcertDetailResponse>> update(
             @AuthenticationPrincipal Long adminId, HttpServletRequest req,

@@ -5,7 +5,6 @@ import com.loop.loop_backend.CompanionHeart.dto.HeartedConcertListDto;
 import com.loop.loop_backend.CompanionHeart.dto.HeartedConcertSummaryDto;
 import com.loop.loop_backend.CompanionHeart.service.CompanionHeartService;
 import com.loop.loop_backend.Concert.domain.CompanionStatus;
-import com.loop.loop_backend.CompanionPost.domain.WatchDay;
 import com.loop.loop_backend.common.exception.BusinessException;
 import com.loop.loop_backend.common.exception.ErrorCode;
 import com.loop.loop_backend.common.exception.GlobalExceptionHandler;
@@ -135,7 +134,7 @@ class CompanionHeartControllerTest {
     void 하트탭_콘서트_상세_조회시_200과_day별_그룹을_반환한다() throws Exception {
         when(companionHeartService.getMyHeartedCompanionsByConcert(USER_ID, 1L))
                 .thenReturn(new HeartedConcertDetailDto(1L, "콘서트1", 5L, "아이유", null, null,
-                        Map.of(WatchDay.DAY1, List.of()), CompanionStatus.OPEN));
+                        Map.of("DAY1", List.of()), CompanionStatus.OPEN));
 
         mockMvc.perform(get("/api/companions/me/hearts/{concertId}", 1L))
                 .andExpect(status().isOk())
