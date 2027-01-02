@@ -9,13 +9,13 @@
     </h2>
 
     <p>
-        <strong th:text="${recipientNickname != null} ? ${recipientNickname} : '회원'">회원</strong>님의 예상은 몇 곡이나 맞았을까요?
+        <strong th:text="${recipientNickname != null} ? ${recipientNickname} : '회원'">회원</strong>님의 희망 곡 중 실제로 연주된 곡은 몇 곡일까요?
     </p>
 
     <p style="margin-top: 20px;">
         <a th:href="${frontendUrl} + '/concerts/' + ${concertId}"
            style="display: inline-block; padding: 10px 16px; background: #111; color: #fff; text-decoration: none; border-radius: 4px;">
-            내 적중률 확인하기
+            내 희망 곡 결과 확인하기
         </a>
     </p>
 
